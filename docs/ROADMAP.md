@@ -124,6 +124,37 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
   so rather than leaving a parent to assume the silence is an oversight.
 
 
+- ✅ **Audit integrity fix — "Dikuasai" now means what it says.** The label was
+  derived from `wrongCount`, which halves on every success, so one wrong guess
+  followed by one right answer read as *mastered*. It is now derived from
+  `firstTry`, which is sticky-false: a mission that was ever fumbled never
+  reports as mastered, however many clean replays follow. This matters because
+  button positions were also fixed, so a child could reach "mastered" by
+  memorising which slot held the answer. Two tests now fail if either returns.
+- ✅ Answer buttons are shuffled per mission run (`game/Choices.ts`). Content
+  stays deterministic so a child recognises the question; only the *position*
+  of the answer moves. Measured: 5 distinct orders across 5 visits.
+- ✅ Staged scaffolding (`game/Scaffold.ts`). No help on the first mistake (that
+  is thinking, not failing); the choice narrows from four to two on the second;
+  the answer is pointed at on the fourth. The correct answer is never removed,
+  and a revealed answer still completes the mission — help is not a penalty.
+  Found and fixed while building it: help was keyed off *unique* wrong choices,
+  so a child pressing the same wrong button repeatedly — exactly the child who
+  needs help — never got any.
+- ✅ Completed the Hutan Hewan and Kebun Warna content: animals went from 3 of 8
+  reachable to all 8, colours from 3 of 6 to all 6. Nine new narration lines
+  rendered.
+- ✅ The narration generator is idempotent again and prunes unreferenced MP3s.
+  Two corpus entries can speak the same text (the letter B and the syllable BE
+  both say "be"), and the runtime resolves audio by spoken text, so one file was
+  being rendered that the manifest could never point at. Keyed by text now.
+- ✅ Parent dashboard can export the record as JSON, with a `notes` block that
+  states what the numbers do and do not mean — including that there is no
+  per-day history. Deliberately plain JSON a parent can open and read.
+- ✅ Sound missions draw a sound wave and a "Suara hewan" caption, so a deaf or
+  hard-of-hearing child knows a question was asked. The caption names the kind
+  of sound, never the animal, so the question is not given away.
+
 ## Phase 5 — Polish 🟡
 
 - ⬜ Supply a licensed `Bubu.glb`, then build and test its `AnimationMixer`

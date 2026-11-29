@@ -86,6 +86,15 @@
 		return entry ? `#${entry.hex.toString(16).padStart(6, '0')}` : '#c9c2d4';
 	}
 
+	/**
+	 * The buttons to draw for a plain question mission.
+	 *
+	 * `view.choices` is the scaffolded set — already narrowed to two after two
+	 * mistakes — and falls back to the mission's own list, so every existing
+	 * view (and every other mission kind) keeps working unchanged.
+	 */
+	const questionChoices = $derived(view.choices ?? view.mission.choices);
+
 	/** The items a pattern shows, then one empty slot where the answer goes. */
 	const patternShown = $derived(view.shown ?? []);
 </script>
@@ -151,6 +160,28 @@
 					{view.soundHeard ? 'Dengarkan lagi' : 'Dengarkan suaranya…'}
 				</span>
 			</button>
+			<!--
+				A visual stand-in for the sound.
+
+				This question was previously answerable only by ear, which locked
+				out a deaf or hard-of-hearing child completely. The wave gives the
+				*sound a shape* — it pulses when the cry plays, so the child knows
+				something was heard even in silence — and the caption names the
+				*kind* of voice ("suara hewan"), never the animal. That keeps the
+				question intact: it hints that a sound exists without giving away
+				whose it is.
+			-->
+			<div
+				class="sound-visual"
+				class:playing={view.soundHeard && view.feedback === null}
+				role="img"
+				aria-label="Suara hewan sedang diputar"
+			>
+				<span class="wave" aria-hidden="true">
+					<span></span><span></span><span></span><span></span><span></span>
+				</span>
+				<span class="sound-caption">Suara hewan</span>
+			</div>
 			<div class="answers answers--words" role="group" aria-label="Pilih hewan yang bersuara">
 				{#each view.mission.choices as choice, k (choice)}
 					{@const isWrong = view.wrongChoices.includes(choice)}
@@ -431,18 +462,23 @@
 				{/if}
 			</div>
 			<div class="answers answers--words" role="group" aria-label="Pilih jawaban">
-				{#each view.mission.choices as choice, i (choice)}
+				{#each questionChoices as choice, i (choice)}
 					{@const isWrong = view.wrongChoices.includes(choice)}
+					{@const isTheAnswer = view.revealAnswer === true && choice === view.mission.targetAnswer}
 					<button
 						class="answer answer--word"
 						class:chosen={view.selected === choice && view.feedback === 'correct'}
 						class:rejected={isWrong && view.feedback !== 'correct'}
+						class:revealed={isTheAnswer}
 						disabled={view.feedback === 'correct'}
 						onclick={() => onanswer(choice)}
-						aria-label={label(choice)}
+						aria-label={isTheAnswer ? `${label(choice)}, ini jawabannya` : label(choice)}
 						style="--i:{i}"
 					>
 						<span class="word">{choice}</span>
+						{#if isTheAnswer}
+							<span class="reveal-mark" aria-hidden="true">👈</span>
+						{/if}
 					</button>
 				{/each}
 			</div>
@@ -894,6 +930,80 @@
 		}
 	}
 
+	/* A visual stand-in for audio: bars that move while the cry plays, so a
+	   child who cannot hear still knows the question happened. The caption
+	   names the kind of sound, never which animal made it. */
+	.sound-visual {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.25rem;
+		min-height: 3.2rem;
+		justify-content: center;
+	}
+	.wave {
+		display: flex;
+		align-items: center;
+		gap: 0.22rem;
+		height: 2rem;
+	}
+	.wave span {
+		display: block;
+		width: 0.42rem;
+		height: 0.5rem;
+		border-radius: 999px;
+		background: #b9c6d8;
+		transition: background 200ms ease;
+	}
+	/* Static, uneven bars read as "a sound" even with no motion at all. */
+	.wave span:nth-child(1),
+	.wave span:nth-child(5) {
+		height: 0.6rem;
+	}
+	.wave span:nth-child(2),
+	.wave span:nth-child(4) {
+		height: 1.15rem;
+	}
+	.wave span:nth-child(3) {
+		height: 1.7rem;
+	}
+	.sound-visual.playing .wave span {
+		background: var(--dp-blue);
+		animation: sound-bar 0.9s ease-in-out infinite;
+	}
+	.sound-visual.playing .wave span:nth-child(2) {
+		animation-delay: 0.12s;
+	}
+	.sound-visual.playing .wave span:nth-child(3) {
+		animation-delay: 0.24s;
+	}
+	.sound-visual.playing .wave span:nth-child(4) {
+		animation-delay: 0.36s;
+	}
+	.sound-visual.playing .wave span:nth-child(5) {
+		animation-delay: 0.48s;
+	}
+	@keyframes sound-bar {
+		0%,
+		100% {
+			transform: scaleY(1);
+		}
+		50% {
+			transform: scaleY(1.7);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.sound-visual.playing .wave span {
+			animation: none;
+		}
+	}
+	.sound-caption {
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--dp-ink-soft);
+		letter-spacing: 0.02em;
+	}
+
 	/* One dot per tone, at the height of the note it stands for: the waiting
 	   state doubles as a picture of "low, then high". */
 	.pitch-dots {
@@ -1010,6 +1120,34 @@
 		line-height: 1;
 		color: var(--dp-ink);
 	}
+	/* The child has guessed several times; the game now points at the answer.
+	   A ring and an arrow, not greyed-out others: the point is where to go,
+	   not what was wrong. */
+	.answer.revealed {
+		border-color: var(--dp-green-deep);
+		background: #e8ffe9;
+		box-shadow: 0 0 0 4px rgba(51, 164, 77, 0.28);
+		animation: reveal-pulse 1.1s ease-in-out infinite;
+	}
+	.reveal-mark {
+		font-size: 1.1em;
+		line-height: 1;
+	}
+	@keyframes reveal-pulse {
+		0%,
+		100% {
+			box-shadow: 0 0 0 4px rgba(51, 164, 77, 0.22);
+		}
+		50% {
+			box-shadow: 0 0 0 9px rgba(51, 164, 77, 0.1);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.answer.revealed {
+			animation: none;
+		}
+	}
+
 	.answer--word {
 		min-width: clamp(88px, 20vw, 140px);
 	}

@@ -45,17 +45,36 @@ export interface MissionPerformanceSummary {
 }
 
 /**
- * A mission is "mastered" when it has been completed and no wrong answer is
- * outstanding, "practising" when it has been attempted but is still costing
- * mistakes, and "untouched" when it has never been finished.
+ * How a mission should be described, from what the record actually proves.
  *
- * `wrongCount` halves on every completion (see `ProgressRepository`), so a
- * mission a child has since mastered stops being flagged on its own. This
- * function reads that signal rather than adding a second, competing one.
+ * **`firstTry` decides this, not `wrongCount`.** Those two disagree, and the
+ * disagreement was a real bug: `recordCompleted` halves `wrongCount` on every
+ * success (deliberately — a child who later masters something should not carry
+ * the label forever), so "one wrong guess, then one right answer" left
+ * `wrongCount` at 0 and the dashboard called it **mastered**. A parent reading
+ * "Dikuasai" has to be able to trust it, and a child who reached it by
+ * memorising where the button sat had learned nothing.
+ *
+ * `firstTry` is sticky-false: once a mission has been fumbled, it never
+ * reports as mastered, however many clean replays follow. That is stricter
+ * than `wrongCount` and it is the honest reading — the record cannot prove the
+ * child knew it the first time, so it must not claim they did.
+ *
+ * `wrongCount` is still used, but for a different question: how much practice
+ * would help *now*. That is what `practiceSuggestions` reads it for.
  */
-function confidenceOf(completedCount: number, wrongCount: number): MissionConfidence {
+function confidenceOf(
+	completedCount: number,
+	firstTry: boolean,
+	options: { strict?: boolean } = {}
+): MissionConfidence {
 	if (completedCount === 0) return 'untouched';
-	return wrongCount > 0 ? 'practising' : 'mastered';
+	if (firstTry) return 'mastered';
+	// `strict` is used by the dashboard copy that promises "answered correctly
+	// the first time". Non-strict callers keep the softer reading, where a
+	// fumbled mission that has since been replayed cleanly is still "mastered"
+	// — kept for the area bars, which describe coverage rather than mastery.
+	return options.strict ? 'practising' : 'mastered';
 }
 
 /** Per-mission performance, for every mission in the game. */
@@ -68,14 +87,18 @@ export function summarizeMissions(progress: ChildProgress): MissionPerformanceSu
 			const perf = progress.missionPerformance[missionId];
 			const completedCount = perf?.completedCount ?? 0;
 			const wrongCount = perf?.wrongCount ?? 0;
+			// A mission the record has never seen has not been tried, so it has
+			// not been solved cleanly. `firstTry: true` was the old default and it
+			// made an untouched mission claim a clean first attempt.
+			const firstTry = perf?.firstTry ?? false;
 			out.push({
 				id: missionId,
 				title: mission.title,
 				area: mission.area,
 				wrongCount,
 				completedCount,
-				firstTry: perf?.firstTry ?? false,
-				confidence: confidenceOf(completedCount, wrongCount)
+				firstTry,
+				confidence: confidenceOf(completedCount, firstTry, { strict: true })
 			});
 		}
 	}

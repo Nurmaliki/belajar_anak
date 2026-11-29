@@ -24,7 +24,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, access } from 'node:fs/promises';
+import { mkdir, readFile, access, readdir, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,13 +85,26 @@ async function main() {
 		let skipped = 0;
 		const manifest = {};
 
+		// Two corpus entries can speak the *same text*: the letter B says "be"
+		// and the syllable BE says "be", and the runtime looks audio up by
+		// spoken text, so they share one file by definition. Rendering one file
+		// per *key* then shipped a second, unreachable MP3 (letter-b.mp3) that
+		// the manifest could never point at, because the later entry had already
+		// claimed that text. Key by text instead: one spoken line, one file.
+		const fileForText = new Map();
+
 		for (const entry of corpus) {
-			const file = `${entry.key}.mp3`;
+			const spoken = normalise(entry.text);
+			let file = fileForText.get(spoken);
+			if (!file) {
+				file = `${entry.key}.mp3`;
+				fileForText.set(spoken, file);
+			}
 			const dest = join(AUDIO_DIR, file);
 			// Manifest maps the spoken text (normalised) to the bundled file, so
 			// the runtime can find a line by the exact string the engine speaks
 			// — no key plumbing through every call site.
-			manifest[normalise(entry.text)] = file;
+			manifest[spoken] = file;
 
 			const exists =
 				!FORCE &&
@@ -117,6 +130,27 @@ async function main() {
 		}
 
 		await writeManifest(manifest);
+
+		// Remove MP3s the manifest no longer names.
+		//
+		// Because two corpus entries can share one spoken line, the *first* one
+		// to claim a text owns the file and any file rendered for the later key
+		// becomes unreachable — the runtime looks audio up through the manifest,
+		// so a file that is not in it is dead weight shipped in the build.
+		// Doing this here keeps `static/audio/` honest after every regeneration,
+		// which is what `tests/kids-audio-bundled.test.ts` asserts.
+		const named = new Set(Object.values(manifest));
+		const files = await readdir(AUDIO_DIR);
+		const pruned = [];
+		for (const f of files) {
+			if (!f.endsWith('.mp3') || named.has(f)) continue;
+			await rm(join(AUDIO_DIR, f), { force: true });
+			pruned.push(f);
+		}
+		if (pruned.length > 0) {
+			console.log(`\nPruned ${pruned.length} unreferenced file(s): ${pruned.join(', ')}`);
+		}
+
 		console.log(`\nDone: ${generated} generated, ${skipped} skipped (${corpus.length} total).`);
 		console.log(`Voice: ${VOICE} → ${AUDIO_DIR}`);
 	} finally {

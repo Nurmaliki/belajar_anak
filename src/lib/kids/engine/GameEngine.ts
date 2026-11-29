@@ -20,6 +20,8 @@ import { SortSession } from '../activities/sorting/SortSession';
 import { SoundSession } from '../activities/sounds/SoundSession';
 import { PatternSession } from '../activities/patterns/PatternSession';
 import { PitchSession } from '../activities/music/PitchSession';
+import { runSeed, shuffleChoices } from '../game/Choices';
+import { visibleChoices, shouldReveal } from '../game/Scaffold';
 import { SubtractionSession } from '../activities/subtraction/SubtractionSession';
 import { BimoController } from './BimoController';
 import { attachAccessory, type AttachedAccessory } from './AccessoryRenderer';
@@ -138,6 +140,14 @@ export class GameEngine {
 	private pitchSession: PitchSession | null = null;
 	private subtractSession: SubtractionSession | null = null;
 	private activeMission: MissionDefinition | null = null;
+	/**
+	 * How many missions this session has started.
+	 *
+	 * Feeds `runSeed` so the answer buttons land in a different order each run.
+	 * Without this a child could memorise the slot instead of reading the
+	 * question, and "mastered" would mean nothing.
+	 */
+	private missionRunCount = 0;
 	/** Id of the area whose mission was last started, to avoid re-triggering. */
 	private lastAreaEntered: AreaId | null = null;
 	private wrongChoices: string[] = [];
@@ -625,7 +635,15 @@ export class GameEngine {
 	}
 
 	/** Enter a mission triggered by walking onto an area stage. */
-	private beginMission(mission: MissionDefinition): void {
+	private beginMission(missionDefinition: MissionDefinition): void {
+		// The mission keeps its authored *content*, but the answer buttons are
+		// reordered for this run. Content stability helps a child recognise the
+		// question; position stability would let them memorise the slot.
+		this.missionRunCount++;
+		const mission: MissionDefinition = {
+			...missionDefinition,
+			choices: shuffleChoices(missionDefinition.choices, runSeed(missionDefinition.id, this.missionRunCount))
+		};
 		this.activeMission = mission;
 		this.wrongChoices = [];
 		this.selectedChoice = null;
@@ -1486,6 +1504,20 @@ export class GameEngine {
 
 		if (this.choiceSession) {
 			const step = this.choiceSession.currentStep;
+			const tried = this.choiceSession.wrongChoices;
+			// Help arrives in stages: nothing, then a narrowed pair, then the
+			// answer itself. `Scaffold` owns the thresholds so they can be tested
+			// without a browser; the engine only applies them.
+			// Count *attempts*, not unique wrong buttons: a child who presses the
+			// same wrong option four times has still made four attempts, and that
+			// is exactly the child the help is for.
+			const attempts = this.choiceSession.wrongAttempts;
+			const narrowed = visibleChoices(
+				mission.choices,
+				this.choiceSession.correctChoice,
+				attempts,
+				tried
+			);
 			this.ui.setMission({
 				mission,
 				collected: 0,
@@ -1494,7 +1526,9 @@ export class GameEngine {
 				selected: this.selectedChoice,
 				feedback:
 					step === 'answered-correct' ? 'correct' : step === 'answered-wrong' ? 'wrong' : null,
-				wrongChoices: this.wrongChoices
+				wrongChoices: this.wrongChoices,
+				choices: narrowed,
+				revealAnswer: shouldReveal(attempts)
 			});
 			return;
 		}

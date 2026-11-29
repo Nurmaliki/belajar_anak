@@ -105,6 +105,26 @@ pengembang dapat **menonton** alurnya sambil melihat bukti otomatis.
 | 9d.4 | Setelah kedua nada, pilih "Rendah" (salah) | Retry, tanpa hukuman |
 | 9d.5 | Pilih "Tinggi" | Menang, bintang, tercatat di dashboard |
 
+### UAT-9e — Bantuan bertahap: membantu tanpa menghukum
+| Langkah | Langkah user | Hasil diharapkan |
+|---|---|---|
+| 9e.1 | Salah 1 kali | **Tidak ada bantuan** — 4 pilihan tetap; satu salah adalah berpikir |
+| 9e.2 | Salah 2 kali | Pilihan menyempit jadi **2**, jawaban benar tetap ada |
+| 9e.3 | Salah 4 kali | Jawaban benar **ditandai** (hijau + panah) |
+| 9e.4 | Tekan jawaban yang ditandai | Misi tetap selesai — bantuan bukan hukuman |
+| **Kriteria** | — | Bantuan tidak pernah menghilangkan jawaban benar |
+
+### UAT-9f — Posisi tombol tidak bisa dihafal
+| Langkah | Langkah user | Hasil diharapkan |
+|---|---|---|
+| 9f.1 | Buka misi yang sama 5 kali | Urutan tombol **berbeda** tiap kunjungan |
+
+### UAT-9g — Misi suara tetap bisa dipahami tanpa dengar
+| Langkah | Langkah user | Hasil diharapkan |
+|---|---|---|
+| 9g.1 | Masuk misi tebak suara | Muncul **gelombang suara** + tulisan "Suara hewan" |
+| 9g.2 | Baca tulisan | Tidak menyebut nama hewan (tidak membocorkan jawaban) |
+
 ### UAT-10 — Bimo, pemandu ramah
 | Langkah | Langkah user | Hasil diharapkan |
 |---|---|---|
@@ -133,6 +153,7 @@ pengembang dapat **menonton** alurnya sambil melihat bukti otomatis.
 | 12.9 | Cek **Latihan yang Membantu** | Misi yang masih salah muncul, tersulit dulu |
 | 12.10 | Cek **Ide Bermain Tanpa Layar** | Saran hanya dari area yang sudah dicoba |
 | 12.11 | Cek catatan grafik | Halaman **menyatakan** tidak ada grafik waktu (data waktu tidak disimpan) |
+| 12.12 | Tekan **Unduh Data (JSON)** | Berkas `.json` terunduh, berisi ringkasan + catatan keterbatasan |
 
 ### UAT-13 — PWA: installable & offline
 | Langkah | Langkah user | Hasil diharapkan |

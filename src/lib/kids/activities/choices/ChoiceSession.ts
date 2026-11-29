@@ -33,7 +33,17 @@ export class ChoiceSession {
 	readonly choices: string[];
 	readonly correctChoice: string;
 	private step: ChoiceStep = 'asking';
+	/** Wrong choices, unique, for dimming the buttons. */
 	private wrong: string[] = [];
+	/**
+	 * Every wrong attempt, including repeats of the same button.
+	 *
+	 * Distinct from `wrong`, which dedupes for display. A child of three often
+	 * presses the same wrong button several times before trying another; if
+	 * help were keyed off unique choices it would never arrive for exactly the
+	 * child who needs it, which is what happened before this existed.
+	 */
+	private attempts = 0;
 
 	constructor(options: ChoiceSessionOptions) {
 		if (options.choices.length < 2) {
@@ -56,7 +66,7 @@ export class ChoiceSession {
 	}
 
 	get wrongAttempts(): number {
-		return this.wrong.length;
+		return this.attempts;
 	}
 
 	/** Choices already tried and found wrong, for dimming them. */
@@ -82,6 +92,7 @@ export class ChoiceSession {
 			this.step = 'answered-correct';
 			return { correct: true, step: this.step };
 		}
+		this.attempts++;
 		if (!this.wrong.includes(choice)) this.wrong.push(choice);
 		this.step = 'answered-wrong';
 		return { correct: false, step: this.step };

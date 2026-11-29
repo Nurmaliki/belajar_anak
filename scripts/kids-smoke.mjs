@@ -493,7 +493,59 @@ log(sub.phase === 'MISSION_SUCCESS' || sub.phase === 'WORLD_EXPLORATION', 'the r
 await page.waitForTimeout(2600);
 log((await page.locator('.mission').count()) === 0, 'subtract panel closes after completion');
 
-// --- pick-by-sound mission (Hutan Hewan) --------------------------------
+// --- scaffolding: help arrives, but not on the first mistake ------------
+// The regression this guards: help was keyed off *unique* wrong choices, so a
+// child pressing the same wrong button four times never got any help at all.
+await page.evaluate(() => window.__duniaEngine.startMissionForTest('letter-a'));
+await page.waitForTimeout(2500);
+const answers = async () =>
+	(await page.locator('.answers .answer--word').allInnerTexts()).map((t) => t.trim());
+const clickWrong = async () => {
+	const names = await answers();
+	const bad = names.find((n) => n !== 'A' && n !== 'A\n👈');
+	await page.locator('.answers .answer--word').filter({ hasText: bad }).first().click({ force: true });
+	await page.waitForTimeout(1500);
+};
+log((await answers()).length === 4, 'four answers are offered to begin with');
+await clickWrong();
+log((await answers()).length === 4, 'no help after the first mistake (that is thinking, not failing)');
+log((await page.locator('.answer.revealed').count()) === 0, 'the answer is not given away early');
+await clickWrong();
+log((await answers()).length === 2, 'the choice narrows to two after the second mistake');
+log((await answers()).includes('A'), 'the correct answer is never removed by narrowing');
+await clickWrong();
+await clickWrong();
+log((await page.locator('.answer.revealed').count()) === 1, 'the answer is pointed out after four mistakes');
+await page.evaluate(() => window.__duniaEngine.answerForTest('A'));
+await page.waitForTimeout(900);
+const scafPhase = (await state()).phase;
+log(
+	scafPhase === 'MISSION_SUCCESS' || scafPhase === 'WORLD_EXPLORATION',
+	'the revealed answer still completes the mission (help is not a penalty)',
+	scafPhase
+);
+await page.waitForTimeout(2600);
+
+// --- answer buttons are not memorisable by position ----------------------
+const orders = [];
+for (let i = 0; i < 5; i++) {
+	await page.evaluate(() => window.__duniaEngine.startMissionForTest('letter-a'));
+	await page.waitForTimeout(1100);
+	orders.push((await answers()).join(','));
+	await page.evaluate(() => window.__duniaEngine.abandonMissionForTest());
+	await page.waitForTimeout(600);
+}
+log(new Set(orders).size > 1, 'answer order changes between visits', `${new Set(orders).size} distinct of ${orders.length}`);
+
+// --- sound missions show a visual stand-in for the audio -----------------
+await page.evaluate(() => window.__duniaEngine.startMissionForTest('sound-kucing'));
+await page.waitForTimeout(1400);
+log((await page.locator('.sound-visual .wave span').count()) === 5, 'a sound wave is drawn for a deaf child');
+const soundCaption = (await page.locator('.sound-caption').innerText()).trim();
+log(!/kucing|sapi|bebek/i.test(soundCaption), 'the caption does not leak the animal', soundCaption);
+await page.waitForTimeout(2600);
+
+// --- pick-by-sound mission (Hutan Hewan) --------------------------------// --- pick-by-sound mission (Hutan Hewan) --------------------------------
 // The question is audio, so the first thing asserted is that the buttons are
 // LOCKED until the cry has played. A child tapping into silence must not be
 // scored, and this is the one bug in this activity that would hurt.

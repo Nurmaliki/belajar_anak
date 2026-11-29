@@ -27,6 +27,16 @@ export interface MissionPanelView {
 	/** Which choices were already tried and were wrong. */
 	wrongChoices: string[];
 	/**
+	 * The choices to actually draw, after scaffolding has narrowed them.
+	 *
+	 * Separate from `mission.choices` on purpose: the mission definition is
+	 * shared, immutable content, while what is on screen changes as the child
+	 * struggles. An optional field keeps every existing view valid.
+	 */
+	choices?: string[];
+	/** True when the panel should point at the correct answer (child is stuck). */
+	revealAnswer?: boolean;
+	/**
 	 * Slots already filled, for `assemble-word` missions.
 	 *
 	 * Empty for every other kind. The panel renders one slot per entry of

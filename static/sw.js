@@ -1,7 +1,15 @@
 /* Service worker for Dunia Pintar 3D — installable + offline play. */
 'use strict';
 
-const CACHE_NAME = 'dunia-pintar-v1';
+/**
+ * Bump this whenever the cached shell or its assets change.
+ *
+ * `activate` deletes every cache whose name differs, so a stale shell cannot
+ * outlive a release. It sat at `v1` through several releases in which the game
+ * gained three activities and a sixth area, which meant a returning child
+ * could keep running the old shell from cache.
+ */
+const CACHE_NAME = 'dunia-pintar-v2';
 
 /** Sets of static assets that never change across releases (hashed / immutable). */
 const STATIC_ASSETS = [

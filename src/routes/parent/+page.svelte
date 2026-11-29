@@ -10,6 +10,7 @@
 		practiceSuggestions,
 		offlineIdeas
 	} from '#lib/kids/game/ProgressInsights';
+	import { buildReport, reportFilename } from '#lib/kids/game/ProgressReport';
 	import { resolveWearing } from '#lib/kids/data/accessories';
 	import { AudioManager } from '#lib/kids/engine/AudioManager';
 
@@ -131,6 +132,32 @@
 	const next = $derived((progress && areas.length ? nextRecommendation(progress, areas) : null));
 	/** What Bubu has on, as a name a parent can read. */
 	const wornName = $derived(resolveWearing(progress?.wearing)?.name ?? 'Tanpa aksesori');
+
+	/**
+	 * Save the record as a file.
+	 *
+	 * A parent who wants to discuss their child with a teacher or therapist has
+	 * nothing to bring: the record lives only in this browser's IndexedDB. This
+	 * writes a plain JSON file the parent owns and can carry. Nothing is sent
+	 * anywhere — the download is created from memory with an object URL.
+	 */
+	let exported = $state(false);
+	function exportData() {
+		if (!progress) return;
+		const report = buildReport(progress, areas);
+		const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = reportFilename(new Date());
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		// Revoke on the next tick: revoking synchronously can cancel the download
+		// in some browsers before it has read the blob.
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		exported = true;
+	}
 
 	function fmtNumbers(list: number[]): string {
 		if (list.length === 0) return '—';
@@ -408,6 +435,16 @@
 			{#if progress?.lastPlayedAt}
 				<p class="note">Terakhir bermain: {new Date(progress.lastPlayedAt).toLocaleString()}</p>
 			{/if}
+			<div class="reset">
+				<button class="dp-btn" onclick={exportData} data-testid="export-data">
+					Unduh Data (JSON)
+				</button>
+				{#if exported}<span class="ok">Data diunduh.</span>{/if}
+			</div>
+			<p class="note small">
+				File ini berisi ringkasan belajar anak dari perangkat ini saja. Berguna untuk dibawa saat
+				berdiskusi dengan guru atau terapis. Tidak ada data yang dikirim ke mana pun.
+			</p>
 			<div class="reset">
 				<button class="dp-btn danger" onclick={resetProgress}>
 					{resetArmed ? 'Yakin? Ketuk lagi untuk menghapus' : 'Hapus Progres'}

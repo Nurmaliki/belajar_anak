@@ -428,6 +428,31 @@ export const MISSIONS: Record<string, MissionDefinition> = {
 		'Mana bentuk bintang? Bintang ada di langit malam.',
 		3
 	),
+	// The other three colours in the catalogue. Same reason as the animals: the
+	// data shipped six colours, the area taught three, so half of Kebun Warna
+	// was unreachable.
+	'color-hijau': colorMission(
+		'color-hijau',
+		'Hijau',
+		'Warna Hijau',
+		'Mana yang berwarna hijau? Hijau seperti daun.',
+		5
+	),
+	'color-ungu': colorMission(
+		'color-ungu',
+		'Ungu',
+		'Warna Ungu',
+		'Mana yang berwarna ungu? Ungu seperti buah anggur.',
+		7
+	),
+	'color-oranye': colorMission(
+		'color-oranye',
+		'Oranye',
+		'Warna Oranye',
+		'Mana yang berwarna oranye? Oranye seperti buah jeruk.',
+		9
+	),
+
 	// Patterns. A different skill from "pick the colour": the child sees a
 	// sequence, works out the rule, and predicts the next item. The distractor
 	// is one of the colours already in the cycle, so the answer cannot be found
@@ -471,6 +496,46 @@ export const MISSIONS: Record<string, MissionDefinition> = {
 		'Mana ayam? Ayam berkokok kukuruyuk.',
 		3
 	),
+	// The remaining animals in the catalogue. Without these, Hutan Hewan offered
+	// three of the eight animals it ships artwork and sounds for: a child
+	// finished the whole area in one sitting and the other five were
+	// unreachable content sitting in `animals.ts`.
+	'animal-anjing': animalMission(
+		'animal-anjing',
+		'anjing',
+		'Anjing',
+		'Mana anjing? Anjing bersuara guk guk.',
+		12
+	),
+	'animal-kambing': animalMission(
+		'animal-kambing',
+		'kambing',
+		'Kambing',
+		'Mana kambing? Kambing bersuara mbek.',
+		14
+	),
+	'animal-bebek': animalMission(
+		'animal-bebek',
+		'bebek',
+		'Bebek',
+		'Mana bebek? Bebek bersuara kwek kwek.',
+		16
+	),
+	'animal-gajah': animalMission(
+		'animal-gajah',
+		'gajah',
+		'Gajah',
+		'Mana gajah? Gajah berbadan besar dan berbelalai.',
+		18
+	),
+	'animal-singa': animalMission(
+		'animal-singa',
+		'singa',
+		'Singa',
+		'Mana singa? Singa bersuara aaum.',
+		20
+	),
+
 	// Sound-only missions: the child hears a cry and picks who made it. No
 	// picture is shown, so this cannot be solved by matching images — it has to
 	// come from memory. Each distractor is a different animal, never the same
@@ -582,6 +647,9 @@ export const AREA_ROTATION: Record<AreaId, string[]> = {
 		'color-merah',
 		'color-biru',
 		'color-kuning',
+		'color-hijau',
+		'color-ungu',
+		'color-oranye',
 		'shape-lingkaran',
 		'shape-segitiga',
 		'shape-kotak',
@@ -593,6 +661,11 @@ export const AREA_ROTATION: Record<AreaId, string[]> = {
 		'animal-kucing',
 		'animal-sapi',
 		'animal-ayam',
+		'animal-anjing',
+		'animal-kambing',
+		'animal-bebek',
+		'animal-gajah',
+		'animal-singa',
 		'sound-kucing',
 		'sound-sapi',
 		'sound-bebek',
