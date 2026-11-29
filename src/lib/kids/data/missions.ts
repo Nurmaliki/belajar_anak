@@ -9,9 +9,10 @@ import { choiceMission, assembleWordMission, distractors } from '../activities/c
 import { soundMission } from '../activities/sounds/soundMission';
 import { patternMission } from '../activities/patterns/patternMission';
 import { pitchMission } from '../activities/music/pitchMission';
+import { blendMission } from '../activities/blending/blendMission';
 import { HIGH, LOW } from './music';
 import { LETTERS } from './alphabet';
-import { SYLLABLE_WORDS, SYLLABLES } from './syllables';
+import { SYLLABLE_WORDS, SYLLABLES, getWord } from './syllables';
 import { ANIMALS } from './animals';
 import { COLORS, SHAPES } from './colors';
 
@@ -99,11 +100,16 @@ function letterMission(
 
 function syllableMission(
 	id: string,
-	wordIndex: number,
+	word: string,
 	title: string,
 	instruction: string
 ): MissionDefinition {
-	const entry = SYLLABLE_WORDS[wordIndex];
+	// Looked up by word, not by array index. The list is graded by level and
+	// grows as content is added; an index silently pointed at a different word
+	// the moment a word was inserted, which is exactly what happened when the
+	// levels were introduced.
+	const entry = requireEntry(SYLLABLE_WORDS, (w) => w.word === word, 'word', word);
+	const wordIndex = SYLLABLE_WORDS.indexOf(entry);
 	// The child picks the missing *first* syllable, with the rest of the word
 	// shown. That is the smallest step from "hearing a word" to "reading it".
 	const missing = entry.syllables[0];
@@ -209,8 +215,9 @@ function shapeMission(
  * The child fills every slot, not just the first. This is the step beyond
  * `syllableMission`, which only asks for the leading syllable.
  */
-function assembleMission(id: string, wordIndex: number, title: string, instruction: string): MissionDefinition {
-	const entry = SYLLABLE_WORDS[wordIndex];
+function assembleMission(id: string, word: string, title: string, instruction: string): MissionDefinition {
+	const entry = requireEntry(SYLLABLE_WORDS, (w) => w.word === word, 'word', word);
+	const wordIndex = SYLLABLE_WORDS.indexOf(entry);
 	const extra = distractors(SYLLABLES, entry.syllables[0], 2, wordIndex);
 	return assembleWordMission({
 		id,
@@ -364,22 +371,95 @@ export const MISSIONS: Record<string, MissionDefinition> = {
 	// --- Kota Membaca -------------------------------------------------------
 	'read-ba': syllableMission(
 		'read-ba',
-		0,
+		'BAJU',
 		'Baju',
 		'Ayo susun kata BAJU. Suku kata pertama apa?'
 	),
-	'read-bo': syllableMission('read-bo', 1, 'Bola', 'Ayo susun kata BOLA. Suku kata pertama apa?'),
-	'read-ma': syllableMission('read-ma', 3, 'Mata', 'Ayo susun kata MATA. Suku kata pertama apa?'),
-	'read-ro': syllableMission('read-ro', 5, 'Roti', 'Ayo susun kata ROTI. Suku kata pertama apa?'),
+	'read-bo': syllableMission('read-bo', 'BOLA', 'Bola', 'Ayo susun kata BOLA. Suku kata pertama apa?'),
+	'read-ma': syllableMission('read-ma', 'MATA', 'Mata', 'Ayo susun kata MATA. Suku kata pertama apa?'),
+	'read-ro': syllableMission('read-ro', 'ROTI', 'Roti', 'Ayo susun kata ROTI. Suku kata pertama apa?'),
+	// Level 1-2 words, which the area previously skipped entirely. A child who
+	// reached Kota Membaca started at BA-JU, two different patterns at once,
+	// without ever meeting the repeated-syllable words that come first in
+	// Indonesian reading practice.
+	'read-mama': syllableMission(
+		'read-mama',
+		'MAMA',
+		'Mama',
+		'Ayo susun kata MAMA. Suku kata pertama apa?'
+	),
+	'read-papa': syllableMission(
+		'read-papa',
+		'PAPA',
+		'Papa',
+		'Ayo susun kata PAPA. Suku kata pertama apa?'
+	),
+	'read-susu': syllableMission(
+		'read-susu',
+		'SUSU',
+		'Susu',
+		'Ayo susun kata SUSU. Suku kata pertama apa?'
+	),
+	'read-kaki': syllableMission(
+		'read-kaki',
+		'KAKI',
+		'Kaki',
+		'Ayo susun kata KAKI. Suku kata pertama apa?'
+	),
+	// --- The bridge: letters become syllables ---------------------------------
+	// Placed before the word missions in the rotation, so a child meets B+A=BA
+	// before being asked to read BA inside a word.
+	'blend-ba': blendMission({
+		id: 'blend-ba',
+		title: 'B dan A',
+		instruction: 'Huruf B ditambah huruf A. Jadi suku kata apa? B... A...',
+		consonant: 'B',
+		vowel: 'A',
+		choices: ['BA', 'BI', 'BU']
+	}),
+	'blend-ma': blendMission({
+		id: 'blend-ma',
+		title: 'M dan A',
+		instruction: 'Huruf M ditambah huruf A. Jadi suku kata apa? M... A...',
+		consonant: 'M',
+		vowel: 'A',
+		choices: ['MA', 'MI', 'MO']
+	}),
+	'blend-su': blendMission({
+		id: 'blend-su',
+		title: 'S dan U',
+		instruction: 'Huruf S ditambah huruf U. Jadi suku kata apa? S... U...',
+		consonant: 'S',
+		vowel: 'U',
+		choices: ['SU', 'SA', 'SI']
+	}),
+	'assemble-mama': assembleMission(
+		'assemble-mama',
+		'MAMA',
+		'Susun MAMA',
+		'Ayo susun kata MAMA. Ketuk suku katanya satu per satu.'
+	),
+	'assemble-susu': assembleMission(
+		'assemble-susu',
+		'SUSU',
+		'Susun SUSU',
+		'Ayo susun kata SUSU. Ketuk suku katanya satu per satu.'
+	),
+	'assemble-mata': assembleMission(
+		'assemble-mata',
+		'MATA',
+		'Susun MATA',
+		'Ayo susun kata MATA. Ketuk suku katanya satu per satu.'
+	),
 	'assemble-baju': assembleMission(
 		'assemble-baju',
-		0,
+		'BAJU',
 		'Susun BAJU',
 		'Ayo susun kata BAJU. Ketuk suku katanya satu per satu.'
 	),
 	'assemble-buku': assembleMission(
 		'assemble-buku',
-		2,
+		'BUKU',
 		'Susun BUKU',
 		'Ayo susun kata BUKU. Ketuk suku katanya satu per satu.'
 	),
@@ -642,7 +722,24 @@ export const AREA_ROTATION: Record<AreaId, string[]> = {
 		'letter-y',
 		'letter-z'
 	],
-	reading: ['read-ba', 'read-bo', 'read-ma', 'read-ro', 'assemble-baju', 'assemble-buku'],
+	reading: [
+		'blend-ba',
+		'blend-ma',
+		'read-mama',
+		'read-papa',
+		'read-susu',
+		'read-kaki',
+		'blend-su',
+		'read-ba',
+		'read-bo',
+		'read-ma',
+		'read-ro',
+		'assemble-mama',
+		'assemble-susu',
+		'assemble-mata',
+		'assemble-baju',
+		'assemble-buku'
+	],
 	colors: [
 		'color-merah',
 		'color-biru',
@@ -678,7 +775,10 @@ export const AREA_ROTATION: Record<AreaId, string[]> = {
 export const AREA_START_MISSION: Record<AreaId, string> = {
 	counting: 'count-apples-3',
 	alphabet: 'letter-a',
-	reading: 'read-ba',
+	// The area now starts at the bridge: a child meets B + A = BA before being
+	// asked to read BA inside a word. Starting at MAMA asked them to blend two
+	// syllables without ever having blended two letters.
+	reading: 'blend-ba',
 	colors: 'color-merah',
 	animals: 'animal-kucing',
 	music: 'pitch-tinggi'

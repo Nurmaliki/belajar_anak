@@ -16,6 +16,12 @@
 	import type { MissionPanelView } from '#lib/kids/ui/GameUI.svelte';
 	import { numberWord } from '#lib/kids/data/numbers';
 	import { COLORS } from '#lib/kids/data/colors';
+	import {
+		onPointerDown as dragDown,
+		onPointerMove as dragMove,
+		onPointerUp as dragUp,
+		type DragState
+	} from '#lib/kids/game/DragDrop';
 
 	interface Props {
 		view: MissionPanelView;
@@ -34,6 +40,7 @@
 	const isBySound = $derived(view.mission.kind === 'pick-by-sound');
 	const isPattern = $derived(view.mission.kind === 'continue-pattern');
 	const isPitch = $derived(view.mission.kind === 'compare-pitch');
+	const isBlend = $derived(view.mission.kind === 'blend-letters');
 	const dots = $derived(Array.from({ length: view.total }, (_, i) => i < view.collected));
 	const showAnswers = $derived(!isCounting || view.canAnswer || view.feedback !== null);
 	const progressPct = $derived(Math.round((view.collected / Math.max(1, view.total)) * 100));
@@ -94,6 +101,54 @@
 	 * view (and every other mission kind) keeps working unchanged.
 	 */
 	const questionChoices = $derived(view.choices ?? view.mission.choices);
+
+	/**
+	 * A syllable being carried to a slot.
+	 *
+	 * Dragging is an *extra* way to answer, never the only one: the block is
+	 * still a button and a plain tap still calls `onanswer`. See `DragDrop` for
+	 * why both must exist.
+	 */
+	let drag = $state<DragState | null>(null);
+	/** The slot the finger is currently over, for highlighting it. */
+	let slotUnder = $state<number | null>(null);
+
+	function slotAt(x: number, y: number): number | null {
+		const el = document.elementFromPoint(x, y)?.closest('[data-slot]');
+		if (!el) return null;
+		const n = Number((el as HTMLElement).dataset.slot);
+		return Number.isInteger(n) ? n : null;
+	}
+
+	function down(e: PointerEvent, choice: string, index: number) {
+		// Only the primary button / first touch; a second finger must not hijack.
+		if (e.button !== 0) return;
+		// Capture the pointer on the button. Without this the finger leaves the
+		// button as soon as it drags away, and `pointerup` fires on whatever is
+		// underneath instead — so the drag never ended and the block never
+		// landed. Capturing keeps every move and the release addressed to the
+		// element that started the gesture.
+		(e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
+		drag = dragDown({ x: e.clientX, y: e.clientY }, choice, index);
+		slotUnder = null;
+	}
+
+	function move(e: PointerEvent) {
+		if (!drag) return;
+		drag = dragMove(drag, { x: e.clientX, y: e.clientY });
+		if (drag.active) slotUnder = slotAt(e.clientX, e.clientY);
+	}
+
+	function up(e: PointerEvent) {
+		if (!drag) return;
+		(e.currentTarget as HTMLElement | null)?.releasePointerCapture?.(e.pointerId);
+		const result = dragUp(drag, { x: e.clientX, y: e.clientY }, slotAt(e.clientX, e.clientY));
+		drag = null;
+		slotUnder = null;
+		// A tap falls through to the button's own `onclick`; only a real drag is
+		// handled here, so the two paths can never both fire for one gesture.
+		if (result?.kind === 'drag') onanswer(result.syllable);
+	}
 
 	/** The items a pattern shows, then one empty slot where the answer goes. */
 	const patternShown = $derived(view.shown ?? []);
@@ -224,6 +279,41 @@
 					>
 						<span class="chip" aria-hidden="true"></span>
 						<span class="word">{choice}</span>
+					</button>
+				{/each}
+			</div>
+		{:else if isBlend}
+			<!--
+				B + A = ?  The bridge from letters to syllables.
+
+				The two letters are drawn apart, with a plus sign, because the
+				question *is* the joining. Showing "BA" anywhere would answer it.
+				The child hears "B... A..." in the narration and has to produce
+				the blended sound — the first genuine reading step in the game.
+			-->
+			<div class="blend" role="img" aria-label="Huruf {view.blend?.consonant} ditambah huruf {view.blend?.vowel}">
+				<span class="blend-letter" aria-hidden="true">{view.blend?.consonant}</span>
+				<span class="blend-plus" aria-hidden="true">+</span>
+				<span class="blend-letter" aria-hidden="true">{view.blend?.vowel}</span>
+				<span class="blend-eq" aria-hidden="true">=</span>
+				<span class="blend-slot" aria-hidden="true">?</span>
+			</div>
+			<div class="answers answers--words" role="group" aria-label="Pilih suku kata hasilnya">
+				{#each questionChoices as choice, k (choice)}
+					{@const isWrong = view.wrongChoices.includes(choice)}
+					{@const isTheAnswer = view.revealAnswer === true && choice === view.mission.targetAnswer}
+					<button
+						class="answer answer--word"
+						class:chosen={view.selected === choice && view.feedback === 'correct'}
+						class:rejected={isWrong && view.feedback !== 'correct'}
+						class:revealed={isTheAnswer}
+						disabled={view.feedback === 'correct'}
+						onclick={() => onanswer(choice)}
+						aria-label={isTheAnswer ? `${choice}, ini jawabannya` : choice}
+						style="--i:{k}"
+					>
+						<span class="word">{choice}</span>
+						{#if isTheAnswer}<span class="reveal-mark" aria-hidden="true">👈</span>{/if}
 					</button>
 				{/each}
 			</div>
@@ -408,7 +498,12 @@
 			</div>
 			<div class="slots" role="img" aria-label="{placed.length} dari {slots.length} suku kata terisi">
 				{#each slots as _, i (i)}
-					<span class="slot" class:filled={i < placed.length}>
+					<span
+						class="slot"
+						class:filled={i < placed.length}
+						class:target={slotUnder === i && drag?.active}
+						data-slot={i}
+					>
 						{placed[i] ?? '·'}
 					</span>
 				{/each}
@@ -417,12 +512,20 @@
 				{#each view.mission.choices as choice, k (choice)}
 					{@const isWrong = view.wrongChoices.includes(choice)}
 					<button
-						class="answer answer--word"
+						class="answer answer--word answer--drag"
 						class:chosen={view.feedback === 'correct' && placed.includes(choice)}
 						class:rejected={isWrong && view.feedback !== 'correct'}
+						class:carried={drag?.active && drag.syllable === choice}
 						disabled={view.feedback === 'correct'}
 						onclick={() => onanswer(choice)}
-						aria-label={choice}
+						onpointerdown={(e) => down(e, choice, k)}
+						onpointermove={move}
+						onpointerup={up}
+						onpointercancel={() => {
+						drag = null;
+						slotUnder = null;
+						}}
+						aria-label="{choice}. Ketuk atau seret ke kotak."
 						style="--i:{k}"
 					>
 						<span class="word">{choice}</span>
@@ -827,6 +930,63 @@
 		transition:
 			background 200ms ease,
 			color 200ms ease;
+	}
+	/* B + A = ?  Two letters, a plus, an empty slot. Large and spaced out so
+	   the *joining* is the visible idea. */
+	.blend {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: clamp(0.3rem, 1.6vw, 0.7rem);
+		padding: 0.3rem 0;
+	}
+	.blend-letter {
+		display: grid;
+		place-items: center;
+		width: clamp(2.6rem, 11vw, 3.6rem);
+		height: clamp(2.6rem, 11vw, 3.6rem);
+		border-radius: var(--dp-radius-sm);
+		background: #fff6d9;
+		border-bottom: 4px solid var(--dp-orange);
+		font-size: clamp(1.6rem, 6vw, 2.3rem);
+		font-weight: 900;
+		color: var(--dp-ink);
+	}
+	.blend-plus,
+	.blend-eq {
+		font-size: clamp(1.3rem, 4.5vw, 1.9rem);
+		font-weight: 900;
+		color: var(--dp-orange-deep);
+	}
+	.blend-slot {
+		display: grid;
+		place-items: center;
+		width: clamp(2.6rem, 11vw, 3.6rem);
+		height: clamp(2.6rem, 11vw, 3.6rem);
+		border-radius: var(--dp-radius-sm);
+		background: #fffaf2;
+		border: 3px dashed #c9b79a;
+		font-size: clamp(1.4rem, 5vw, 2rem);
+		font-weight: 900;
+		color: #b8a488;
+	}
+
+	/* The slot a carried block is currently over. A ring, not a colour change:
+	   it says "let go here", and disappears if the child changes their mind. */
+	.slot.target {
+		background: #e8ffe9;
+		border-bottom-color: var(--dp-green-deep);
+		box-shadow: 0 0 0 4px rgba(51, 164, 77, 0.3);
+	}
+	/* The block being carried lifts slightly, so the child can see they are
+	   holding it even when their thumb covers it. */
+	.answer--drag {
+		touch-action: none;
+	}
+	.answer--drag.carried {
+		transform: translateY(-6px) scale(1.06);
+		box-shadow: 0 10px 22px rgba(47, 36, 64, 0.28);
+		opacity: 0.9;
 	}
 	.slot.filled {
 		color: var(--dp-ink);

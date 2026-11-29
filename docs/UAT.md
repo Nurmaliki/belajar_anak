@@ -125,6 +125,27 @@ pengembang dapat **menonton** alurnya sambil melihat bukti otomatis.
 | 9g.1 | Masuk misi tebak suara | Muncul **gelombang suara** + tulisan "Suara hewan" |
 | 9g.2 | Baca tulisan | Tidak menyebut nama hewan (tidak membocorkan jawaban) |
 
+### UAT-9h — Membaca: jembatan huruf → suku kata
+| Langkah | Langkah user | Hasil diharapkan |
+|---|---|---|
+| 9h.1 | Masuk Kota Membaca | Misi pertama **"B dan A"**, bukan langsung kata |
+| 9h.2 | Lihat layar | `B + A = ?` — dua huruf terpisah, tidak ada "BA" yang terbaca |
+| 9h.3 | Pilih BA | Menang; suku kata diucapkan |
+
+### UAT-9i — Membaca: kata bertingkat
+| Langkah | Langkah user | Hasil diharapkan |
+|---|---|---|
+| 9i.1 | Misi MAMA | 2 slot, balok MA |
+| 9i.2 | Seret (drag) MA ke slot | Slot menyala saat diseret; balok masuk |
+| 9i.3 | Ketuk (tap) MA | **Tetap bekerja** — tap tidak boleh rusak oleh drag |
+| 9i.4 | Seret balok salah | Ditolak **diam-diam**; tidak ada "salah"/bunyi buzzer |
+
+### UAT-9j — Membaca: koreksi diri (Montessori)
+| Langkah | Langkah user | Hasil diharapkan |
+|---|---|---|
+| 9j.1 | Letakkan suku kata salah | Balok tidak masuk, **tanpa** kata yang menghakimi anak |
+| 9j.2 | Coba slot lain | Bisa terus mencoba, tanpa batas |
+
 ### UAT-10 — Bimo, pemandu ramah
 | Langkah | Langkah user | Hasil diharapkan |
 |---|---|---|

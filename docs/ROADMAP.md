@@ -155,6 +155,48 @@ Status legend: ✅ done · 🟡 partial · ⬜ not started
   hard-of-hearing child knows a question was asked. The caption names the kind
   of sound, never the animal, so the question is not given away.
 
+### Reading method — Montessori + multisensory, adapted for Indonesian
+
+Chosen after comparing the methods actually used in Indonesia (eja suku kata,
+SAS, global) and abroad (phonics, Montessori Pink Series). **Syllable reading is
+kept** because Indonesian is almost entirely open syllables — BA-JU, SU-SU —
+where English phonics needs ~40 rules and Indonesian needs about one.
+
+- ✅ **20 graded words, 4 levels.** Level 1 repeats the syllable (MA-MA, SU-SU),
+  level 2 changes only the vowel (KA-KI), level 3 changes both (BO-LA), level 4
+  adds new consonants (ME-JA, GU-LA). The level is *asserted against each word's
+  own structure* in tests, so the data cannot drift out of order.
+  Level 2 is deliberately tiny: Indonesian has very few everyday words of that
+  exact shape, and padding it with invented words would teach nothing.
+- ✅ **The Pink Series could not be copied literally.** It is built on CVC words
+  (cat, dog), and Indonesian has almost none — its words are KV-KV. Copying it
+  would mean teaching words that do not exist in the language. Its *principles*
+  are borrowed instead: concrete objects, one word one thing, 100% phonetic, and
+  strict easy-to-hard ordering.
+- ✅ **Self-correcting placement** (`game/SelfCorrect.ts`), the Montessori
+  property that was missing entirely. A syllable that does not fit is refused
+  silently — no buzzer, no "salah", no verdict about the child. Previously every
+  wrong block produced "Belum tepat. Yuk, coba lagi!", which teaches a child to
+  wait for permission rather than check their own work.
+- ✅ **Drag to place** (`game/DragDrop.ts`), the multisensory half. Picking a
+  block up and carrying it is a different motor act from tapping and gives the
+  physical "this goes here" feel. Two rules: a shaky tap stays a tap (12px
+  threshold), and tap keeps working — drag is an extra path, never the only one.
+  Found while building it: without `setPointerCapture` the finger left the
+  button and `pointerup` fired elsewhere, so the drag never ended.
+- ✅ **The bridge from letters to syllables** (`blend-letters`): "B + A = ?".
+  Hutan Huruf taught letters alone, Kota Membaca taught whole syllables, and
+  nothing connected them — the child was expected to know B + A = BA without
+  ever being shown it. This is the step Indonesian reading ("eja") is actually
+  built on, and the reading area now *starts* here.
+- ✅ The syllable palette is derived from the word list, so adding a word can no
+  longer leave the area offering blocks that cannot spell anything it asks for.
+
+Note on "whole-body": Montessori's full-body work cannot survive a touchscreen —
+a child cannot carry a wooden letter across a room in a browser. What is
+implemented is the **hand**, not the whole body, and the roadmap says so rather
+than claiming more.
+
 ## Phase 5 — Polish 🟡
 
 - ⬜ Supply a licensed `Bubu.glb`, then build and test its `AnimationMixer`

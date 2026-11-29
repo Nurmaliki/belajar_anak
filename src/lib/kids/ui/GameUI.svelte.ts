@@ -71,6 +71,8 @@ export interface MissionPanelView {
 	pitchHeard?: number;
 	/** True once both tones played, so the buttons are live. */
 	pitchReady?: boolean;
+	/** The two letters to blend, for `blend-letters` missions. */
+	blend?: { consonant: string; vowel: string };
 }
 
 export class GameUI {

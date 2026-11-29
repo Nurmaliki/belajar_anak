@@ -359,6 +359,17 @@ function checkMissionIsAnswerable(mission: MissionDefinition): void {
 			expect(mission.prompt?.icon ?? '', `${id} shows the animal it asks about`).toBe('');
 			return;
 		}
+		case 'blend-letters': {
+			// "B + A = ?" — the bridge from letters to syllables.
+			const blend = mission.blend;
+			expect(blend, `${id} has no letters to blend`).toBeTruthy();
+			expect(blend!.consonant, `${id} has no consonant`).toMatch(/^[A-Z]$/);
+			expect(blend!.vowel, `${id} has no vowel`).toMatch(/^[AIUEO]$/);
+			const expected = blend!.consonant + blend!.vowel;
+			expect(mission.targetAnswer, `${id} blends to the wrong syllable`).toBe(expected);
+			expect(mission.choices, `${id} omits its answer`).toContain(expected);
+			return;
+		}
 		case 'compare-pitch': {
 			// A pitch question plays two tones; both frequencies must exist and
 			// the high one must genuinely be above the low one, or the

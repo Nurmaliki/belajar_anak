@@ -50,6 +50,8 @@ export type MissionKind =
 	| 'pick-picture'
 	/** Identify an animal from its cry alone. The question is audio, so the
 	 *  mission carries `sound` and deliberately no `prompt` picture. */
+	/** Two letters blended into one syllable: "B + A = ?" */
+	| 'blend-letters'
 	| 'pick-by-sound'
 	/** Continue a repeating colour pattern: "what comes next?". */
 	| 'continue-pattern'
@@ -175,6 +177,8 @@ export interface MissionDefinition {
 	 * tones and the panel needs to know there are two sounds to wait for.
 	 */
 	pitches?: { low: number; high: number };
+	/** The two letters to blend, for `blend-letters` missions. */
+	blend?: { consonant: string; vowel: string };
 	sound?: {
 		/** The onomatopoeia, e.g. "Meong". */
 		cry: string;

@@ -20,8 +20,10 @@ import { SortSession } from '../activities/sorting/SortSession';
 import { SoundSession } from '../activities/sounds/SoundSession';
 import { PatternSession } from '../activities/patterns/PatternSession';
 import { PitchSession } from '../activities/music/PitchSession';
+import { BlendSession } from '../activities/blending/BlendSession';
 import { runSeed, shuffleChoices } from '../game/Choices';
-import { visibleChoices, shouldReveal } from '../game/Scaffold';
+import { visibleChoices, shouldReveal, REVEAL_AT } from '../game/Scaffold';
+import { placeHint } from '../game/SelfCorrect';
 import { SubtractionSession } from '../activities/subtraction/SubtractionSession';
 import { BimoController } from './BimoController';
 import { attachAccessory, type AttachedAccessory } from './AccessoryRenderer';
@@ -138,6 +140,8 @@ export class GameEngine {
 	private patternSession: PatternSession | null = null;
 	/** Active pitch-comparison session (`compare-pitch`), if any. */
 	private pitchSession: PitchSession | null = null;
+	/** Active letter-blend session (`blend-letters`), if any. */
+	private blendSession: BlendSession | null = null;
 	private subtractSession: SubtractionSession | null = null;
 	private activeMission: MissionDefinition | null = null;
 	/**
@@ -709,6 +713,7 @@ export class GameEngine {
 		this.soundSession = null;
 		this.patternSession = null;
 		this.pitchSession = null;
+		this.blendSession = null;
 
 		if (mission.kind === 'count-and-answer') {
 			this.session = new CountSession({
@@ -755,6 +760,15 @@ export class GameEngine {
 		if (mission.kind === 'sort-groups') {
 			this.sortSession = new SortSession({
 				answer: mission.sort ?? [1, 2, 3]
+			});
+			return [];
+		}
+
+		if (mission.kind === 'blend-letters') {
+			this.blendSession = new BlendSession({
+				consonant: mission.blend?.consonant ?? 'B',
+				vowel: mission.blend?.vowel ?? 'A',
+				choices: mission.choices
 			});
 			return [];
 		}
@@ -817,6 +831,10 @@ export class GameEngine {
 			this.submitPitchAnswer(value);
 			return;
 		}
+		if (this.blendSession) {
+			this.submitBlendAnswer(value);
+			return;
+		}
 		if (this.subtractSession) {
 			this.submitSubtractionAnswer(value);
 			return;
@@ -862,6 +880,36 @@ export class GameEngine {
 			}, 900);
 			return;
 		}
+		this.rewardSuccess();
+	}
+
+	/** Answer "B and A make what?" — the first real blending step. */
+	private submitBlendAnswer(value: string): void {
+		if (!this.blendSession) return;
+		this.selectedChoice = value;
+		const result = this.blendSession.answer(value);
+
+		if (!result.correct) {
+			// A value never offered, or a pick during the wobble: ignored.
+			if (this.blendSession.currentStep !== 'answered-wrong') return;
+			const attempted = this.blendSession.wrongAttempts;
+			this.wrongChoices = [...this.blendSession.wrongChoices];
+			this.recordWrongAnswer();
+			this.audio.playSfx('gentle');
+			// Say the blend aloud rather than scolding: the correction *is* the
+			// lesson here, because the child is learning to join two sounds.
+			this.audio.speak(
+				attempted >= REVEAL_AT ? `${this.blendSession.correctChoice}. Coba yang ini.` : 'Coba lagi, ya!',
+				{ interrupt: true }
+			);
+			this.pushMissionView();
+			this.later(() => {
+				this.blendSession?.acknowledgeWrong();
+				this.pushMissionView();
+			}, 900);
+			return;
+		}
+		this.audio.speak(this.blendSession.correctChoice, { interrupt: true, rate: 0.8 });
 		this.rewardSuccess();
 	}
 
@@ -1070,18 +1118,18 @@ export class GameEngine {
 		const result = this.buildSession.pick(value);
 
 		if (!result.correct) {
-			// A value never offered, or a pick during the wobble: ignore it
-			// rather than blaming the child for the program's own slip.
 			if (this.buildSession.currentStep !== 'answered-wrong') return;
-			this.wrongChoices = [...this.buildSession.wrongChoices];
+			// Self-correcting, the way a Montessori material works: the piece
+			// simply does not fit. No buzzer, no "you are wrong", no count
+			// against the child. `SelfCorrect` owns that rule so the panel and
+			// the session cannot disagree about it.
 			this.recordWrongAnswer();
-			this.audio.playSfx('gentle');
-			this.audio.speak('Belum tepat. Yuk, coba lagi!', { interrupt: true });
+			this.audio.speak(placeHint(false, value), { interrupt: true, rate: 0.9 });
 			this.pushMissionView();
 			this.later(() => {
 				this.buildSession?.acknowledgeWrong();
 				this.pushMissionView();
-			}, 900);
+			}, 700);
 			return;
 		}
 
@@ -1275,7 +1323,8 @@ export class GameEngine {
 			this.subtractSession ||
 			this.soundSession ||
 			this.patternSession ||
-			this.pitchSession
+			this.pitchSession ||
+			this.blendSession
 		) {
 			this.session = null;
 			this.choiceSession = null;
@@ -1318,7 +1367,8 @@ export class GameEngine {
 			!this.subtractSession &&
 			!this.soundSession &&
 			!this.patternSession &&
-			!this.pitchSession
+			!this.pitchSession &&
+			!this.blendSession
 		)
 			return;
 		if (this.states.current === 'MISSION_SUCCESS') return;
@@ -1345,6 +1395,7 @@ export class GameEngine {
 		this.soundSession = null;
 		this.patternSession = null;
 		this.pitchSession = null;
+		this.blendSession = null;
 		this.activeMission = null;
 		this.wrongChoices = [];
 		this.selectedChoice = null;
@@ -1369,6 +1420,25 @@ export class GameEngine {
 			return;
 		}
 		const mission = this.activeMission;
+
+		if (this.blendSession) {
+			const step = this.blendSession.currentStep;
+			const attempted = this.blendSession.wrongAttempts;
+			this.ui.setMission({
+				mission,
+				collected: 0,
+				total: 0,
+				canAnswer: this.blendSession.canAnswer(),
+				selected: this.selectedChoice,
+				feedback: step === 'answered-wrong' ? 'wrong' : step === 'answered-correct' ? 'correct' : null,
+				wrongChoices: this.wrongChoices,
+				blend: { consonant: this.blendSession.consonant, vowel: this.blendSession.vowel },
+				// The same staged help as every other question kind.
+				choices: visibleChoices(mission.choices, this.blendSession.correctChoice, attempted, [...this.blendSession.wrongChoices]),
+				revealAnswer: shouldReveal(attempted)
+			});
+			return;
+		}
 
 		if (this.pitchSession) {
 			const step = this.pitchSession.currentStep;
@@ -1610,7 +1680,8 @@ export class GameEngine {
 			this.subtractSession ||
 			this.soundSession ||
 			this.patternSession ||
-			this.pitchSession
+			this.pitchSession ||
+			this.blendSession
 		)
 			return; // already in a mission
 		const area = this.world.nearestArea(this.bubu.position, AREA_TRIGGER_RADIUS);
