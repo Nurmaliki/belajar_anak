@@ -127,3 +127,34 @@ describe('the word list is what a beginner needs first', () => {
 		}
 	});
 });
+
+describe('every word in the list can actually be played', () => {
+	it('has a mission that asks for it', async () => {
+		// Regression: 13 of 22 words were added to the data without a mission,
+		// so a parent saw 22 words and the child played 9. Content that ships
+		// but cannot be reached is not content.
+		//
+		// Checked against the mission builders' own input rather than against
+		// rendered text: a title is prose ("Susun BUKU") and matching prose is a
+		// guess, while the word a mission teaches is data the record already
+		// holds. Reading missions declare their syllables in `teaches`.
+		const { MISSIONS, AREA_ROTATION } = await import('../src/lib/kids/data/missions');
+		const inRotation = new Set(AREA_ROTATION.reading);
+		const taught = new Set<string>();
+		for (const mission of Object.values(MISSIONS)) {
+			if (!inRotation.has(mission.id)) continue;
+			for (const syllable of mission.teaches?.syllables ?? []) taught.add(syllable.toUpperCase());
+		}
+		const unreachable = SYLLABLE_WORDS.filter(
+			(w) => !taught.has(w.word) && !w.syllables.every((s) => taught.has(s))
+		);
+		expect(unreachable.map((w) => w.word), 'these words ship but cannot be played').toEqual([]);
+	});
+
+	it('every reading mission in the rotation names a real word', async () => {
+		const { getMission, AREA_ROTATION } = await import('../src/lib/kids/data/missions');
+		for (const id of AREA_ROTATION.reading) {
+			expect(getMission(id), `${id} is in the rotation but not defined`).toBeDefined();
+		}
+	});
+});

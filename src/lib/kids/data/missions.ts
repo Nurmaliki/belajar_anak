@@ -451,6 +451,23 @@ export const MISSIONS: Record<string, MissionDefinition> = {
 		'Susun MATA',
 		'Ayo susun kata MATA. Ketuk suku katanya satu per satu.'
 	),
+	// The rest of the graded word list. Adding words to `syllables.ts` without
+	// adding a mission leaves them unreachable — a parent sees 22 words in the
+	// data, the child plays 9. These close that gap so every word in the list
+	// can actually be met.
+	'read-bibi': syllableMission('read-bibi', 'BIBI', 'Bibi', 'Ayo susun kata BIBI. Suku kata pertama apa?'),
+	'read-kuku': syllableMission('read-kuku', 'KUKU', 'Kuku', 'Ayo susun kata KUKU. Suku kata pertama apa?'),
+	'read-dada': syllableMission('read-dada', 'DADA', 'Dada', 'Ayo susun kata DADA. Suku kata pertama apa?'),
+	'read-sapi': syllableMission('read-sapi', 'SAPI', 'Sapi', 'Ayo susun kata SAPI. Suku kata pertama apa?'),
+	'read-toko': syllableMission('read-toko', 'TOKO', 'Toko', 'Ayo susun kata TOKO. Suku kata pertama apa?'),
+	'read-soto': syllableMission('read-soto', 'SOTO', 'Soto', 'Ayo susun kata SOTO. Suku kata pertama apa?'),
+	'read-batu': syllableMission('read-batu', 'BATU', 'Batu', 'Ayo susun kata BATU. Suku kata pertama apa?'),
+	'read-meja': syllableMission('read-meja', 'MEJA', 'Meja', 'Ayo susun kata MEJA. Suku kata pertama apa?'),
+	'read-nasi': syllableMission('read-nasi', 'NASI', 'Nasi', 'Ayo susun kata NASI. Suku kata pertama apa?'),
+	'read-sapu': syllableMission('read-sapu', 'SAPU', 'Sapu', 'Ayo susun kata SAPU. Suku kata pertama apa?'),
+	'read-gula': syllableMission('read-gula', 'GULA', 'Gula', 'Ayo susun kata GULA. Suku kata pertama apa?'),
+	'read-topi': syllableMission('read-topi', 'TOPI', 'Topi', 'Ayo susun kata TOPI. Suku kata pertama apa?'),
+	'read-kado': syllableMission('read-kado', 'KADO', 'Kado', 'Ayo susun kata KADO. Suku kata pertama apa?'),
 	'assemble-baju': assembleMission(
 		'assemble-baju',
 		'BAJU',
@@ -723,17 +740,36 @@ export const AREA_ROTATION: Record<AreaId, string[]> = {
 		'letter-z'
 	],
 	reading: [
+		// 1. the bridge: letters become syllables
 		'blend-ba',
 		'blend-ma',
+		'blend-su',
+		// 2. level 1 — the same syllable twice
 		'read-mama',
 		'read-papa',
 		'read-susu',
+		'read-bibi',
+		'read-kuku',
+		'read-dada',
+		// 3. level 2 — same consonant, different vowel
 		'read-kaki',
-		'blend-su',
+		// 4. level 3 — two different patterns
 		'read-ba',
 		'read-bo',
 		'read-ma',
 		'read-ro',
+		'read-sapi',
+		'read-toko',
+		'read-soto',
+		'read-batu',
+		// 5. level 4 — new consonants
+		'read-meja',
+		'read-nasi',
+		'read-sapu',
+		'read-gula',
+		'read-topi',
+		'read-kado',
+		// 6. assembling whole words, now that every syllable has been met
 		'assemble-mama',
 		'assemble-susu',
 		'assemble-mata',
