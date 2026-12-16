@@ -8,8 +8,13 @@
  * outlive a release. It sat at `v1` through several releases in which the game
  * gained three activities and a sixth area, which meant a returning child
  * could keep running the old shell from cache.
+ *
+ * `v3`: the narration MP3s were re-recorded (ElevenLabs voices) but keep their
+ * filenames, and this worker serves `/audio/` cache-first — so without a new
+ * name a child who had played before would keep hearing the old recordings
+ * forever.
  */
-const CACHE_NAME = 'dunia-pintar-v2';
+const CACHE_NAME = 'dunia-pintar-v3';
 
 /** Sets of static assets that never change across releases (hashed / immutable). */
 const STATIC_ASSETS = [
