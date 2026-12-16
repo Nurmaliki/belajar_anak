@@ -24,5 +24,11 @@ vite.config.ts.timestamp-*
 # Local analysis artifact
 /graphify-out
 
+# Local agent/tooling config
+/.opencode
+/.team.json
+/opencode.json
+/opencode.json.bak.*
+
 # UAT artifacts (screenshots are evidence, regenerated each run)
 /uat-artifacts

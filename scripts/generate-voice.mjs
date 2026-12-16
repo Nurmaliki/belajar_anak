@@ -2,9 +2,8 @@
 /**
  * Generate narration audio for Dunia Pintar 3D.
  *
- * Renders every line in the narration corpus with Microsoft's neural
- * Indonesian voice (Gadis — a native female speaker, friendly and warm) via
- * `edge-tts`, writing an MP3 per key into `static/audio/`.
+ * Renders every line in the narration corpus with ElevenLabs' Indonesian
+ * voices, writing an MP3 per key into `static/audio/`.
  *
  * Why this design:
  *  - The app ships real audio, so narration sounds native — `speechSynthesis`
@@ -19,12 +18,16 @@
  *   node scripts/generate-voice.mjs            # render missing lines only
  *   node scripts/generate-voice.mjs --force    # re-render everything
  *
- * Requires `edge-tts` on PATH (pip install edge-tts) and internet access to
- * Microsoft's speech endpoint.
+ * Requires ELEVENLABS_API_KEY in the environment and internet access to
+ * api.elevenlabs.io. ffmpeg on PATH is used only for the pitched lines (the
+ * animal cries). Voice ids are not secret and default to the two
+ * Indonesian voices this game ships with:
+ *   Bubu / narrator — Irma, "Calm Indonesian Teacher" (female)
+ *   Bimo            — Bima, "Warm Indonesian Storyteller" (male)
  */
 
+import { mkdir, readFile, access, readdir, rm, writeFile, rename } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, access, readdir, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,32 +35,75 @@ import { createServer } from 'vite';
 import { buildCorpus } from './narration-corpus.mjs';
 
 const run = promisify(execFile);
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const AUDIO_DIR = join(ROOT, 'static', 'audio');
 const MANIFEST = join(AUDIO_DIR, 'manifest.json');
 
-const VOICE = process.env.NARRATION_VOICE || 'id-ID-GadisNeural';
+const API_KEY = process.env.ELEVENLABS_API_KEY;
+const BUBU_VOICE_ID = process.env.BUBU_VOICE_ID || 'NDafJhAiP86TdSmualT9';
+const BIMO_VOICE_ID = process.env.BIMO_VOICE_ID || 'pKKlYLBtz87xwGSx70c0';
+
+// eleven_v4 is deliberately not used: it ignores `voice_settings.speed`, which
+// is what carries the per-line pacing below.
+const MODEL_ID = 'eleven_multilingual_v2';
+const OUTPUT_FORMAT = 'mp3_44100_128';
+const VOICE_SETTINGS = { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true };
+
 const FORCE = process.argv.includes('--force');
 
-/** Render one line to MP3 via the edge-tts Python API (not the CLI, whose
- *  argparse misparses negative rates like "-5%" as a flag). Pipes the text
- *  through argv so quotes stay intact.
+/** ElevenLabs only accepts speed in [0.7, 1.2]; the corpus stays inside it. */
+function clampSpeed(rate) {
+	return Math.min(1.2, Math.max(0.7, rate));
+}
+
+const SAMPLE_RATE = 44100;
+
+/** Shift pitch by semitones without changing duration (asetrate + atempo).
+ *  The API has no pitch control, and an animal cry at the wrong register is
+ *  just a teacher reading a word aloud.
+ */
+async function applyPitch(dest, semitones) {
+	const ratio = 2 ** (semitones / 12);
+	const filter = `asetrate=${Math.round(SAMPLE_RATE * ratio)},aresample=${SAMPLE_RATE},atempo=${(1 / ratio).toFixed(6)}`;
+	const tmp = `${dest}.tmp.mp3`;
+	await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', dest, '-af', filter, '-b:a', '128k', tmp]);
+	await rename(tmp, dest);
+}
+
+/** Render one line to MP3 through the ElevenLabs text-to-speech REST API.
+ *  Retries on 429; any other failure throws with the response body attached,
+ *  because ElevenLabs reports real reasons (missing permission, plan too low,
+ *  voice not in library) in that body and they are invisible otherwise.
  */
 async function renderLine(entry, dest) {
-	const pct = Math.round((entry.rate - 1) * 100);
-	const rateArg = (pct >= 0 ? '+' : '') + pct + '%';
-	const script = [
-		'import asyncio, edge_tts, sys, json',
-		'cfg = json.loads(sys.argv[1])',
-		"com = edge_tts.Communicate(cfg['text'], voice=cfg['voice'], rate=cfg['rate'], pitch=cfg['pitch'])",
-		"asyncio.run(com.save(cfg['dest']))"
-	].join(';');
-	await run(
-		'python3',
-		['-c', script, JSON.stringify({ text: entry.text, voice: VOICE, rate: rateArg, pitch: entry.pitch || '+0Hz', dest })],
-		{ timeout: 60_000 }
-	);
+	const voiceId = entry.voice === 'bimo' ? BIMO_VOICE_ID : BUBU_VOICE_ID;
+	const url = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=${OUTPUT_FORMAT}`;
+	const body = JSON.stringify({
+		text: entry.text,
+		model_id: MODEL_ID,
+		voice_settings: { ...VOICE_SETTINGS, speed: clampSpeed(entry.rate) }
+	});
+	for (let attempt = 0; ; attempt++) {
+		const res = await fetch(url, {
+			method: 'POST',
+			headers: { 'xi-api-key': API_KEY, 'Content-Type': 'application/json' },
+			body,
+			signal: AbortSignal.timeout(60_000)
+		});
+		if (res.ok) {
+			await writeFile(dest, Buffer.from(await res.arrayBuffer()));
+			if (entry.pitch) await applyPitch(dest, entry.pitch);
+			return;
+		}
+		const detail = (await res.text()).replace(/\s+/g, ' ').slice(0, 200);
+		if (res.status === 429 && attempt < 3) {
+			await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+			continue;
+		}
+		throw new Error(`${res.status} ${detail}`);
+	}
 }
 
 /** Crash loudly if a rendered file is empty/zero bytes — a build-time guard. */
@@ -72,6 +118,9 @@ async function assertAudio(dest, key) {
 }
 
 async function main() {
+	if (!API_KEY) {
+		throw new Error('ELEVENLABS_API_KEY is not set — see the header of this file.');
+	}
 	const srv = await createServer({
 		server: { middlewareMode: true },
 		appType: 'custom',
@@ -152,7 +201,7 @@ async function main() {
 		}
 
 		console.log(`\nDone: ${generated} generated, ${skipped} skipped (${corpus.length} total).`);
-		console.log(`Voice: ${VOICE} → ${AUDIO_DIR}`);
+		console.log(`Voices: Irma (${BUBU_VOICE_ID}) + Bima (${BIMO_VOICE_ID}) → ${AUDIO_DIR}`);
 	} finally {
 		await srv.close();
 	}

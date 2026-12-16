@@ -95,15 +95,20 @@ procedural character must remain the fallback — the app must never depend on a
 file that is not there.
 
 **Narration ships as real audio.** Every line the game speaks is pre-rendered
-as an MP3 with Microsoft's neural Indonesian voice (`id-ID-GadisNeural`, a
-native female speaker — the warm "guru" narrator) into `static/audio/`, listed
-in `static/audio/manifest.json`. The audio pipeline is:
+as an MP3 with an ElevenLabs Indonesian voice into `static/audio/`, listed in
+`static/audio/manifest.json`: Irma ("Calm Indonesian Teacher") narrates as
+Bubu, Bima ("Warm Indonesian Storyteller") speaks Bimo's single greeting.
+Animal cries are pitched locally with `ffmpeg` (ElevenLabs has no pitch
+control). The audio pipeline is:
 
 - `scripts/narration-corpus.mjs` — derives the list of every spoken line from
   the actual data modules (`missions.ts`, `animals.ts`, …) so it cannot drift
   from content.
-- `scripts/generate-voice.mjs` — renders missing MP3s via `edge-tts`
-  (no API key; requires Python's `edge-tts` and an internet connection).
+- `scripts/generate-voice.mjs` — renders missing MP3s through the ElevenLabs
+  REST API (`npm run voice`, plus `--force` to re-render everything). Needs
+  `ELEVENLABS_API_KEY` (see `.env.example`), `ffmpeg` on PATH for the animal
+  lines, and an internet connection. Existing MP3s are skipped unless
+  `--force`.
 
 At runtime `AudioManager` plays the bundled MP3 for a line and falls back to
 `speechSynthesis` when no file ships (offline build, or a line added without

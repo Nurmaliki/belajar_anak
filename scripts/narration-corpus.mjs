@@ -12,8 +12,9 @@
  * Each entry:
  *   key    — stable id derived from the text (a short slug or explicit id)
  *   text   — what is spoken
- *   rate   — edge-tts speed (+% relative to normal speech)
- *   pitch  — edge-tts pitch shift (Hz), warmer/livelier for the Guru voice
+ *   rate   — speech speed, passed to ElevenLabs as voice_settings.speed
+ *   pitch  — optional pitch shift in semitones, applied locally with ffmpeg
+ *   voice  — optional character: 'bimo' ⇒ Bima, absent ⇒ Irma (the narrator)
  *   category — where the line comes from (for humans reading the corpus)
  */
 
@@ -54,7 +55,14 @@ export async function buildCorpus(loadModule) {
 		['leave-area', 'Baiklah, ayo kita lihat tempat lain!']
 	];
 	for (const [key, text] of generic) {
-		entries.push({ key, text, rate: 1.0, pitch: '+8Hz', category: 'generic' });
+		// Bimo is the one line the male storyteller voice says.
+		entries.push({
+			key,
+			text,
+			rate: 1.0,
+			category: 'generic',
+			...(key === 'greet-bimo' ? { voice: 'bimo' } : {})
+		});
 	}
 
 	// --- Counting words 1..10 (spoken while tapping apples) ----------------
@@ -63,7 +71,6 @@ export async function buildCorpus(loadModule) {
 			key: `count-${entry.value}`,
 			text: numbers.countingWord(entry.value),
 			rate: 0.95,
-			pitch: '+8Hz',
 			category: 'counting'
 		});
 	}
@@ -79,7 +86,6 @@ export async function buildCorpus(loadModule) {
 			key: `area-${id}`,
 			text: `${a.name}. ${a.tagline}`,
 			rate: 1.0,
-			pitch: '+8Hz',
 			category: 'area'
 		});
 		// The menu narrates the bare area name when its shortcut is tapped.
@@ -87,7 +93,6 @@ export async function buildCorpus(loadModule) {
 			key: `area-name-${id}`,
 			text: a.name,
 			rate: 1.0,
-			pitch: '+8Hz',
 			category: 'area/menu'
 		});
 	}
@@ -98,14 +103,14 @@ export async function buildCorpus(loadModule) {
 			key: `wear-${acc.id}`,
 			text: `${acc.name}! Bagus sekali!`,
 			rate: 1.0,
-			pitch: '+8Hz',
 			category: 'accessory'
 		});
 	}
 
 	// --- Animal sounds ------------------------------------------------------
-	// pitch lower for big animals, higher for small ones — the same caricature
-	// the old `speakAnimalSound` did, now baked into the audio file itself.
+	// Big animals are spoken slower and pitched down, small ones faster and
+	// pitched up. ElevenLabs has no pitch control, so `pitch` is applied
+	// locally with ffmpeg after the render.
 	/** @type {Record<string, number>} */
 	const depthBy = {
 		kucing: 0.55, anjing: 0.3, sapi: 0.05, kambing: 0.25,
@@ -113,12 +118,12 @@ export async function buildCorpus(loadModule) {
 	};
 	for (const an of animals.ANIMALS) {
 		const depth = depthBy[an.id] ?? 0.5;
-		const pitchHz = Math.round(12 - depth * 22); // 0 → +12Hz, 1 → -10Hz
 		entries.push({
 			key: `animal-sound-${an.id}`,
 			text: an.sound,
 			rate: 0.72 + depth * 0.18,
-			pitch: `${pitchHz >= 0 ? '+' : ''}${pitchHz}Hz`,
+			// -4 semitones (gajah) … +4 (ayam): the register a child expects.
+			pitch: Math.round((depth - 0.4) * 10),
 			category: 'animal'
 		});
 	}
@@ -129,7 +134,6 @@ export async function buildCorpus(loadModule) {
 			key: `letter-${l.letter.toLowerCase()}`,
 			text: l.sound,
 			rate: 0.95,
-			pitch: '+6Hz',
 			category: 'letter'
 		});
 	}
@@ -140,7 +144,6 @@ export async function buildCorpus(loadModule) {
 			key: `mission-${mission.id}`,
 			text: mission.instruction,
 			rate: 0.98,
-			pitch: '+8Hz',
 			category: `mission/${mission.area}`
 		});
 	}
@@ -151,7 +154,6 @@ export async function buildCorpus(loadModule) {
 			key: `word-${w.word.toLowerCase()}`,
 			text: w.spoken,
 			rate: 0.9,
-			pitch: '+10Hz',
 			category: 'word'
 		});
 	}
@@ -165,7 +167,6 @@ export async function buildCorpus(loadModule) {
 			key: `syllable-${syl.toLowerCase()}`,
 			text: syl,
 			rate: 0.9,
-			pitch: '+8Hz',
 			category: 'syllable'
 		});
 	}

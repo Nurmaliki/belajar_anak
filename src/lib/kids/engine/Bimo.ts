@@ -3,8 +3,9 @@ import * as THREE from 'three';
 /**
  * Bimo — a squirrel guide, built from primitives, just like Bubu.
  *
- * Bimo is the voice the child has always been listening to (`AudioManager`
- * narration) made visible: he stands beside the plaza on a small stump, turns
+ * Bimo owns the game's second narration voice: Irma narrates as Bubu, and the
+ * bundled line he greets with is recorded in a different, male voice. He makes
+ * that other voice visible — he stands beside the plaza on a small stump, turns
  * to watch Bubu as she passes, waves when a mission is won, and hops when he
  * is tapped. He is not a quest-giver and has no mechanics — a "character" for a
  * four-year-old is someone to recognise and greet, and adding a second thing

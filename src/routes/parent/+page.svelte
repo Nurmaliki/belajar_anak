@@ -421,7 +421,7 @@
 		<section class="settings dp-card">
 			<h2>Pengaturan &amp; Data</h2>
 			<p class="note">
-				Suara narasi memakai <em>fitur suara bawaan perangkat</em> (<code>speechSynthesis</code>), bukan rekaman.
+				Suara narasi memakai <em>rekaman MP3</em> yang sudah disiapkan (suara bahasa Indonesia), dan beralih ke <em>fitur suara bawaan perangkat</em> (<code>speechSynthesis</code>) hanya bila rekaman tidak tersedia.
 			</p>
 			{#if voiceStatus}
 				<p class="note" data-testid="voice-status">{voiceStatus}</p>
