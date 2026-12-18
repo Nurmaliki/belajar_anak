@@ -26,10 +26,12 @@ export class LightingManager {
 			sun.shadow.mapSize.set(this.shadowSize, this.shadowSize);
 			const cam = sun.shadow.camera;
 			// A tight ortho box around the play area keeps shadow texels dense.
-			cam.left = -24;
-			cam.right = 24;
-			cam.top = 24;
-			cam.bottom = -24;
+			// 16 m covers the camera's view at the island's edge: any tighter and
+			// props there would pop their shadows as the sun follows the player.
+			cam.left = -16;
+			cam.right = 16;
+			cam.top = 16;
+			cam.bottom = -16;
 			cam.near = 1;
 			cam.far = 70;
 			sun.shadow.bias = -0.0006;
@@ -41,7 +43,9 @@ export class LightingManager {
 		this.group.add(sun);
 		this.group.add(sun.target);
 
-		const ambient = new THREE.AmbientLight(0xffffff, 0.35);
+		// A low floor only: the hemisphere light already lifts the shadow side,
+		// and a strong ambient here flattens the sun's modelling.
+		const ambient = new THREE.AmbientLight(0xffffff, 0.18);
 		this.group.add(ambient);
 
 		scene.add(this.group);

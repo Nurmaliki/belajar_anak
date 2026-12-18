@@ -248,6 +248,7 @@
 
 <div class="stage">
 	<canvas bind:this={canvas} class="world" aria-label="Dunia 3D Dunia Pintar"></canvas>
+	<div class="vignette" aria-hidden="true"></div>
 
 	{#if ui.error}
 		<div class="fatal" role="alert">
@@ -395,6 +396,17 @@
 		inset: 0;
 		width: 100%;
 		height: 100%;
+	}
+	/* A soft corner falloff plus a warm top light. The canvas itself is
+	   untouched, so this costs nothing on the GPU. */
+	.vignette {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background:
+			radial-gradient(120% 90% at 50% 38%, rgba(255, 255, 255, 0) 55%, rgba(28, 58, 40, 0.22) 100%),
+			linear-gradient(180deg, rgba(255, 246, 214, 0.12) 0%, rgba(255, 255, 255, 0) 45%);
+		z-index: 4;
 	}
 	/* Adult-facing note. Above the HUD row, never over the answer buttons, and
 	   it takes no taps so it cannot steal a touch meant for the game. */

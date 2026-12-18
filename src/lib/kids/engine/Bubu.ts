@@ -24,6 +24,22 @@ export interface BubuRig {
 	rightArm: THREE.Group;
 	leftLeg: THREE.Group;
 	rightLeg: THREE.Group;
+	/**
+	 * Each eye is a group holding the pupil and its highlight, so scaling the
+	 * group closes the eye in a blink and moving it makes the gaze drift.
+	 */
+	leftEye: THREE.Group;
+	rightEye: THREE.Group;
+	/** Pivots at the tail's root, for the wag. */
+	tail: THREE.Group;
+	/** The smile; scaling it opens the mouth for a cheer. */
+	mouth: THREE.Mesh;
+	/** A puff of dust, hidden until Bubu lands from a hop. */
+	dust: THREE.Mesh;
+	/** A smaller puff kicked up behind her feet while she runs. */
+	footDust: THREE.Mesh;
+	/** Twelve little stars that fly out and fade when she cheers. */
+	sparkles: THREE.InstancedMesh;
 	/** Shadows the bunny on the ground, independent of the shadow map. */
 	shadow: THREE.Mesh;
 }
@@ -74,7 +90,10 @@ export function createBubu(): { rig: BubuRig; dispose: () => void } {
 	const noseMat = mat(C.nose);
 	const cheekMat = mat(C.cheek);
 	const footMat = mat(C.foot);
-	[fur, furShade, bellyMat, innerEar, eyeMat, shineMat, noseMat, cheekMat, footMat].forEach(trackMat);
+	const mouthMat = mat(0x8a4a55);
+	[fur, furShade, bellyMat, innerEar, eyeMat, shineMat, noseMat, cheekMat, footMat, mouthMat].forEach(
+		trackMat
+	);
 
 	// --- Torso ------------------------------------------------------------
 	// An egg, wider at the hips: a sphere scaled in Y reads as a body rather
@@ -123,18 +142,33 @@ export function createBubu(): { rig: BubuRig; dispose: () => void } {
 	head.add(nose);
 	track(noseGeo);
 
+	// Mouth: a half-torus turned into a smile. A character for a
+	// three-year-old is read almost entirely by the mouth, and a fixed smile
+	// still reads as friendly on the frames where nothing else moves.
+	const mouthGeo = new THREE.TorusGeometry(0.06, 0.016, 8, 16, Math.PI);
+	const mouth = new THREE.Mesh(mouthGeo, mouthMat);
+	mouth.position.set(0, -0.1, 0.338);
+	mouth.rotation.set(-0.35, 0, Math.PI);
+	head.add(mouth);
+	track(mouthGeo);
+
 	// Eyes: large, wide-set, with a highlight. The highlight is what makes
-	// them look *alive* rather than painted on.
+	// them look *alive* rather than painted on. Each eye hangs off its own
+	// group so the controller can blink (scale) and glance (offset).
 	const eyeGeo = new THREE.SphereGeometry(0.072, 18, 14);
 	const shineGeo = new THREE.SphereGeometry(0.022, 10, 8);
+	const eyes: THREE.Group[] = [];
 	for (const x of [-0.135, 0.135]) {
+		const eyeGroup = new THREE.Group();
+		eyeGroup.position.set(x, 0.055, 0.265);
 		const eye = new THREE.Mesh(eyeGeo, eyeMat);
-		eye.position.set(x, 0.055, 0.265);
 		eye.scale.set(0.92, 1.08, 0.8);
-		head.add(eye);
+		eyeGroup.add(eye);
 		const shine = new THREE.Mesh(shineGeo, shineMat);
-		shine.position.set(x + 0.022, 0.085, 0.31);
-		head.add(shine);
+		shine.position.set(0.022, 0.03, 0.045);
+		eyeGroup.add(shine);
+		head.add(eyeGroup);
+		eyes.push(eyeGroup);
 	}
 	track(eyeGeo);
 	track(shineGeo);
@@ -170,11 +204,67 @@ export function createBubu(): { rig: BubuRig; dispose: () => void } {
 	body.add(rightLeg);
 
 	// --- Tail -------------------------------------------------------------
-	const tailGeo = new THREE.SphereGeometry(0.1, 14, 10);
-	const tail = new THREE.Mesh(tailGeo, bellyMat);
+	// On a pivot so the controller can wag it.
+	const tail = new THREE.Group();
 	tail.position.set(0, 0.34, -0.31);
+	const tailGeo = new THREE.SphereGeometry(0.1, 14, 10);
+	const tailMesh = new THREE.Mesh(tailGeo, bellyMat);
+	// A fluffy tail this size is part of her silhouette, so it throws a shadow too.
+	tailMesh.castShadow = true;
+	tail.add(tailMesh);
 	body.add(tail);
 	track(tailGeo);
+
+	// --- Landing dust -----------------------------------------------------
+	// A flat ring that is invisible until a hop lands. Cheap: one tiny mesh.
+	const dustGeo = new THREE.RingGeometry(0.18, 0.32, 20);
+	dustGeo.rotateX(-Math.PI / 2);
+	const dustMat = new THREE.MeshBasicMaterial({
+		color: 0xffffff,
+		transparent: true,
+		opacity: 0,
+		depthWrite: false
+	});
+	const dust = new THREE.Mesh(dustGeo, dustMat);
+	dust.position.y = 0.02;
+	dust.visible = false;
+	root.add(dust);
+	track(dustGeo);
+	trackMat(dustMat);
+
+	// --- Footstep dust ----------------------------------------------------
+	// A smaller ring for the puffs behind her feet while running.
+	const footDustGeo = new THREE.RingGeometry(0.1, 0.2, 16);
+	footDustGeo.rotateX(-Math.PI / 2);
+	const footDustMat = new THREE.MeshBasicMaterial({
+		color: 0xffffff,
+		transparent: true,
+		opacity: 0,
+		depthWrite: false
+	});
+	const footDust = new THREE.Mesh(footDustGeo, footDustMat);
+	footDust.position.y = 0.018;
+	footDust.visible = false;
+	root.add(footDust);
+	track(footDustGeo);
+	trackMat(footDustMat);
+
+	// --- Celebration sparkles ---------------------------------------------
+	// Twelve tiny octahedra in one instanced mesh: a burst of stars that flies
+	// out and fades while she celebrates. No texture, no per-star draw call.
+	const sparkleGeo = new THREE.OctahedronGeometry(0.055, 0);
+	const sparkleMat = new THREE.MeshBasicMaterial({
+		color: 0xfff2a8,
+		transparent: true,
+		opacity: 0,
+		depthWrite: false
+	});
+	const sparkles = new THREE.InstancedMesh(sparkleGeo, sparkleMat, 12);
+	sparkles.frustumCulled = false;
+	sparkles.visible = false;
+	root.add(sparkles);
+	track(sparkleGeo);
+	trackMat(sparkleMat);
 
 	// --- Ground shadow ----------------------------------------------------
 	// A soft disc under the bunny, kept even when real shadows are off, so
@@ -194,7 +284,25 @@ export function createBubu(): { rig: BubuRig; dispose: () => void } {
 	trackMat(shadowMat);
 
 	return {
-		rig: { root, body, head, leftEar, rightEar, leftArm, rightArm, leftLeg, rightLeg, shadow },
+		rig: {
+			root,
+			body,
+			head,
+			leftEar,
+			rightEar,
+			leftArm,
+			rightArm,
+			leftLeg,
+			rightLeg,
+			leftEye: eyes[0],
+			rightEye: eyes[1],
+			tail,
+			mouth,
+			dust,
+			footDust,
+			sparkles,
+			shadow
+		},
 		dispose: () => {
 			for (const d of disposables) d.dispose();
 			root.clear();

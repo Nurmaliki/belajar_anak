@@ -1,4 +1,17 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+/**
+ * Bloom is the one post effect that pays for itself here: the sun disc, the
+ * white clouds and the sparkles on the apple halo are the only things the
+ * child's eye should squint at. Strength is deliberately weak so the pastel
+ * palette keeps its flat, printed-picture look.
+ */
+const BLOOM = { strength: 0.25, radius: 0.35, threshold: 0.9 };
 
 /**
  * Owns the renderer, scene and camera resize policy.
@@ -10,6 +23,9 @@ export class SceneManager {
 	readonly renderer: THREE.WebGLRenderer;
 	readonly scene: THREE.Scene;
 	private canvas: HTMLCanvasElement;
+	/** Built lazily on the first render, once a camera exists. */
+	private composer: EffectComposer | null = null;
+	private composerTried = false;
 
 	constructor(canvas: HTMLCanvasElement) {
 		this.canvas = canvas;
@@ -34,7 +50,7 @@ export class SceneManager {
 		renderer.toneMapping = THREE.ACESFilmicToneMapping;
 		renderer.toneMappingExposure = 1.12;
 		renderer.shadowMap.enabled = this.shadowsAllowed();
-		renderer.shadowMap.type = THREE.PCFShadowMap;
+		renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 		this.renderer = renderer;
 
@@ -42,6 +58,20 @@ export class SceneManager {
 		// A soft sky-blue fog ties the far edge of the island into the sky
 		// instead of leaving a hard line where the ground plane stops.
 		this.scene.fog = new THREE.Fog(0xcfe9ff, 40, 110);
+
+		// Image-based lighting. `RoomEnvironment` ships inside three, so nothing
+		// is downloaded: it is baked once into a PMREM cube and used as
+		// `scene.environment`, which gives the matte pastel materials a soft
+		// ambient reflection instead of one flat blue from the hemisphere light.
+		// The intensity stays low so the cartoon look survives.
+		const pmrem = new THREE.PMREMGenerator(renderer);
+		const room = new RoomEnvironment();
+		this.scene.environment = pmrem.fromScene(room).texture;
+		this.scene.environmentIntensity = 0.45;
+		room.dispose();
+		// The generator's own memory goes now; the cube it produced is used
+		// until dispose() below.
+		pmrem.dispose();
 
 		this.resize();
 	}
@@ -65,6 +95,46 @@ export class SceneManager {
 		const height = this.canvas.clientHeight || window.innerHeight;
 		this.renderer.setPixelRatio(this.targetPixelRatio());
 		this.renderer.setSize(width, height, false);
+		if (this.composer) {
+			this.composer.setPixelRatio(this.targetPixelRatio());
+			this.composer.setSize(width, height);
+		}
+	}
+
+	/**
+	 * The render composer is created on the first frame, because a RenderPass
+	 * needs the camera the game builds after the scene. Only large screens get
+	 * it: on a phone the extra full-screen passes cost more frames than the
+	 * glow is worth.
+	 */
+	private makeComposer(camera: THREE.Camera): EffectComposer | null {
+		if (typeof window === 'undefined') return null;
+		if (Math.min(window.innerWidth, window.innerHeight) < 700) return null;
+
+		const width = this.canvas.clientWidth || window.innerWidth;
+		const height = this.canvas.clientHeight || window.innerHeight;
+		// Half-float keeps the highlights above 1.0 that the bloom pass needs;
+		// the multisampled target keeps the edges as clean as `antialias` did.
+		const target = new THREE.WebGLRenderTarget(width, height, {
+			type: THREE.HalfFloatType,
+			samples: 4
+		});
+		const composer = new EffectComposer(this.renderer, target);
+		composer.setPixelRatio(this.targetPixelRatio());
+		composer.setSize(width, height);
+		composer.addPass(new RenderPass(this.scene, camera));
+		composer.addPass(
+			new UnrealBloomPass(
+				new THREE.Vector2(width, height),
+				BLOOM.strength,
+				BLOOM.radius,
+				BLOOM.threshold
+			)
+		);
+		// OutputPass applies the renderer's own tone mapping and colour space,
+		// so the picture matches what the direct path produced.
+		composer.addPass(new OutputPass());
+		return composer;
 	}
 
 	/** Current drawable aspect ratio. */
@@ -75,14 +145,27 @@ export class SceneManager {
 	}
 
 	render(camera: THREE.Camera): void {
+		if (!this.composer && !this.composerTried) {
+			this.composerTried = true;
+			this.composer = this.makeComposer(camera);
+		}
+		if (this.composer) {
+			this.composer.render();
+			return;
+		}
 		this.renderer.render(this.scene, camera);
 	}
 
 	dispose(): void {
+		this.composer?.dispose();
+		this.composer = null;
 		this.renderer.dispose();
 		// Release the GL context explicitly: on mobile, leaking contexts across
 		// navigations eventually stops new ones from being created.
 		this.renderer.forceContextLoss();
+		// The PMREM cube belongs to us, so we free it too.
+		this.scene.environment?.dispose();
+		this.scene.environment = null;
 		this.scene.clear();
 	}
 }

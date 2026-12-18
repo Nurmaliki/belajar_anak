@@ -46,6 +46,21 @@ describe('createBimo — the rig', () => {
 		const { dispose } = createBimo();
 		expect(() => dispose()).not.toThrow();
 	});
+
+	it('stands on a real stump, and takes it with him when disposed', () => {
+		const b = bimo();
+		const world = b.root.parent as THREE.Scene;
+		const stump = world.children.find(
+			(c) => c instanceof THREE.Mesh && c.geometry.type === 'CylinderGeometry'
+		) as THREE.Mesh | undefined;
+		expect(stump).toBeDefined();
+		const params = (stump!.geometry as THREE.CylinderGeometry).parameters;
+		expect(params.radiusTop).toBe(0.55);
+		// The cut face is level with the ground he was placed on.
+		expect(stump!.position.y).toBeCloseTo(b.position.y - 0.18, 5);
+		b.dispose();
+		expect(world.children).toHaveLength(0);
+	});
 });
 
 describe('BimoController — he watches Bubu', () => {
@@ -55,6 +70,19 @@ describe('BimoController — he watches Bubu', () => {
 		const target = new THREE.Vector3(3.4, 0, 8);
 		run(b, 2, target);
 		expect(Math.abs(shortestAngle(b.root.rotation.y, 0))).toBeLessThan(0.15);
+		b.dispose();
+	});
+
+	it('glances at Bubu with his pupils and looks straight ahead again', () => {
+		const b = bimo();
+		// Far off to his side: too far to turn his body, close enough to see.
+		const target = new THREE.Vector3(3.4 + 30, 0, 2.2);
+		run(b, 2, target);
+		expect(Math.abs(b.rig.leftEye.position.x - -0.105)).toBeGreaterThan(0.005);
+		// Both pupils move together.
+		expect(b.rig.rightEye.position.x - 0.105).toBeCloseTo(b.rig.leftEye.position.x + 0.105, 5);
+		run(b, 2, null);
+		expect(b.rig.leftEye.position.x).toBeCloseTo(-0.105, 3);
 		b.dispose();
 	});
 
@@ -129,9 +157,77 @@ describe('BimoController — he greets', () => {
 		expect(b.hopHeight).toBe(0);
 		b.dispose();
 	});
+
+	it('kicks up dust when the hop lands, then settles', () => {
+		const b = bimo();
+		expect(b.rig.dust.visible).toBe(false);
+		b.greet();
+		let sawDust = false;
+		for (let i = 0; i < 72; i++) {
+			b.update(1 / 60, null);
+			if (b.rig.dust.visible) sawDust = true;
+		}
+		expect(sawDust).toBe(true);
+		expect(b.rig.dust.visible).toBe(false);
+		b.dispose();
+	});
+
+	it('dips his ears as the hop lands, then lets them settle', () => {
+		const b = bimo();
+		b.greet();
+		let lowest = 0;
+		for (let i = 0; i < 120; i++) {
+			b.update(1 / 60, null);
+			lowest = Math.min(lowest, b.rig.leftEar.rotation.x);
+		}
+		expect(lowest).toBeLessThan(-0.15);
+		// Rest is 0; only the occasional tail-flick ear twitch can still be running.
+		expect(Math.abs(b.rig.leftEar.rotation.x)).toBeLessThanOrEqual(0.19);
+		b.dispose();
+	});
+
+	it('hops on his own when Bubu walks up, with a cooldown', () => {
+		const b = bimo();
+		const near = new THREE.Vector3(b.position.x + 1.2, 0, b.position.z + 1.2);
+		// He has to look at her for a moment before the welcome hop.
+		run(b, 1.5, near);
+		expect(b.isHopping).toBe(true);
+		run(b, 1, near);
+		expect(b.currentState).toBe('idle');
+		// Still within the 7 s cooldown: no bouncing nonstop.
+		run(b, 4, near);
+		expect(b.currentState).toBe('idle');
+		// After the cooldown another hop is allowed.
+		run(b, 2, near);
+		expect(b.isHopping).toBe(true);
+		b.dispose();
+	});
+
+	it('opens his mouth for a cheer and closes it again', () => {
+		const b = bimo();
+		expect(b.rig.mouth.scale.y).toBeCloseTo(1, 5);
+		b.cheer();
+		run(b, 0.4);
+		expect(b.rig.mouth.scale.y).toBeGreaterThan(1.2);
+		run(b, 2);
+		expect(b.rig.mouth.scale.y).toBeCloseTo(1, 2);
+		b.dispose();
+	});
 });
 
 describe('BimoController — he cheers, never sulks', () => {
+	it('throws a burst of sparkles when he cheers', () => {
+		const b = bimo();
+		expect(b.rig.sparkles.visible).toBe(false);
+		b.cheer();
+		run(b, 0.2);
+		expect(b.rig.sparkles.visible).toBe(true);
+		expect((b.rig.sparkles.material as THREE.MeshBasicMaterial).opacity).toBeGreaterThan(0.1);
+		run(b, 1.2);
+		expect(b.rig.sparkles.visible).toBe(false);
+		b.dispose();
+	});
+
 	it('cheers when told, then returns to idle', () => {
 		const b = bimo();
 		b.cheer();
@@ -165,6 +261,28 @@ describe('BimoController — he cheers, never sulks', () => {
 		const start = b.position.clone();
 		run(b, 10);
 		expect(b.position.distanceTo(start)).toBeLessThan(0.001);
+		b.dispose();
+	});
+});
+
+describe('BimoController — signs of life', () => {
+	it('blinks, and flicks his tail with his ears pricked up', () => {
+		const b = bimo();
+		let blinked = false;
+		let reopened = false;
+		let flick = 0;
+		// Ten seconds is comfortably longer than the longest cooldown (4.6 s
+		// blink, 6 s flick), so both must happen unless the code is dead.
+		for (let i = 0; i < 600; i++) {
+			b.update(1 / 60, null);
+			if (b.rig.leftEye.scale.y < 0.9) blinked = true;
+			if (blinked && b.rig.leftEye.scale.y === 1) reopened = true;
+			flick = Math.max(flick, Math.abs(b.rig.tail.rotation.z));
+		}
+		expect(blinked).toBe(true);
+		expect(reopened).toBe(true);
+		// The idle sway only ever reaches ±0.06, so anything past 0.1 is the flick.
+		expect(flick).toBeGreaterThan(0.1);
 		b.dispose();
 	});
 });

@@ -42,6 +42,31 @@ export class CharacterController {
 	private celebrateT = 0;
 	private colliders: { x: number; z: number; radius: number }[] = [];
 	private _moveDir = new THREE.Vector3();
+	/** Seconds until the next blink, and how far through a blink we are. */
+	private blinkCooldown = 2.5;
+	private blinkPhase = 0;
+	/** Landing squash: 1 at the moment of contact, easing to 0. */
+	private landing = 0;
+	/** Dust puff remaining, in seconds. */
+	private dustT = 0;
+	/** Footstep dust: remaining puff time and seconds until the next step. */
+	private stepT = 0;
+	private stepCooldown = 0;
+	/** Celebration sparkles: progress 0..1 (0 = hidden) and a scratch object. */
+	private sparkT = 0;
+	private sparkDummy = new THREE.Object3D();
+	/** Spring that makes the tail swing when Bubu starts or stops. */
+	private tailAngle = 0;
+	private tailVel = 0;
+	private lastSpeed = 0;
+	/** How far the mouth is open, eased towards the current state. */
+	private mouthOpen = 0;
+	private twitchCooldown = 3;
+	private twitchT = 0;
+
+	/** Standing still this long earns a wave at the camera. */
+	private stillTime = 0;
+	private waveT = 0;
 
 	constructor() {
 		const created = createBubu();
@@ -86,6 +111,8 @@ export class CharacterController {
 	celebrate(seconds = 2.2): void {
 		this.celebrateT = seconds;
 		this.state = 'celebrate';
+		this.sparkT = 0.0001;
+		this.rig.sparkles.visible = true;
 	}
 
 	/** A small happy pose, e.g. after collecting an apple. */
@@ -155,6 +182,11 @@ export class CharacterController {
 				this.jumpY = 0;
 				this.vY = 0;
 				this.grounded = true;
+				// Touch down: squash and a puff of dust, the two bits of
+				// feedback that make a hop land rather than stop.
+				this.landing = 1;
+				this.dustT = 0.4;
+				this.rig.dust.visible = true;
 			}
 		}
 
@@ -175,16 +207,191 @@ export class CharacterController {
 		this.rig.shadow.scale.setScalar(shrink);
 		(this.rig.shadow.material as THREE.MeshBasicMaterial).opacity = 0.16 * shrink;
 
-		// Face the direction of travel.
+		// Face the direction of travel. Turning while still standing lets the
+		// child steer by leaning on the stick before Bubu picks up speed.
 		const speed = Math.hypot(this.velocity.x, this.velocity.z);
-		if (speed > 0.25) {
-			const targetFacing = Math.atan2(this.velocity.x, this.velocity.z);
+		const hasIntent = this._moveDir.lengthSq() > 0.0001;
+		if (speed > 0.25 || hasIntent) {
+			const dir = hasIntent ? this._moveDir : this.velocity;
+			const targetFacing = Math.atan2(dir.x, dir.z);
 			this.facing = dampAngle(this.facing, targetFacing, TURN_RATE, dt);
 			this.rig.root.rotation.y = this.facing;
 		}
 
 		this.updateState(speed, running, dt);
 		this.animate(dt, speed);
+		this.applyLife(dt, basis, speed);
+	}
+
+	/**
+	 * The small signs of life that sit on top of the pose: a blink, a glance, a
+	 * tail that swings when she starts or stops, and the squash that sells a
+	 * landing. All procedural, all cheap, and written absolutely like `animate`
+	 * so no state can get stuck.
+	 */
+	private applyLife(
+		dt: number,
+		basis: { forward: THREE.Vector3; right: THREE.Vector3 },
+		speed: number
+	): void {
+		const r = this.rig;
+
+		// Blink: a short close-and-open every few seconds.
+		this.blinkCooldown -= dt;
+		if (this.blinkCooldown <= 0) {
+			this.blinkCooldown = 2.4 + Math.random() * 2.6;
+			this.blinkPhase = 0.0001;
+		}
+		let lid = 1;
+		if (this.blinkPhase > 0) {
+			this.blinkPhase += dt / 0.16;
+			if (this.blinkPhase >= 1) this.blinkPhase = 0;
+			else lid = Math.abs(Math.cos(this.blinkPhase * Math.PI));
+		}
+		r.leftEye.scale.y = lid;
+		r.rightEye.scale.y = lid;
+
+		// Glance: the pupils lean towards the camera, so she looks at the child
+		// rather than past them.
+		const wx = -basis.forward.x;
+		const wz = -basis.forward.z;
+		const cos = Math.cos(this.facing);
+		const sin = Math.sin(this.facing);
+		const ex = THREE.MathUtils.clamp((wx * cos - wz * sin) * 0.02, -0.02, 0.02);
+		const ez = THREE.MathUtils.clamp((wx * sin + wz * cos) * 0.014, -0.014, 0.014);
+		r.leftEye.position.set(-0.135 + ex, 0.055, 0.265 + ez);
+		r.rightEye.position.set(0.135 + ex, 0.055, 0.265 + ez);
+
+		// Mouth: eases open for a cheer or a hop, closed when walking.
+		const want =
+			this.state === 'celebrate' ? 1 : this.state === 'happy' ? 0.7 : this.state === 'jump' ? 0.45 : 0;
+		this.mouthOpen += (want - this.mouthOpen) * Math.min(1, dt * 10);
+		r.mouth.scale.set(1 + this.mouthOpen * 0.12, 1 + this.mouthOpen * 1.5, 1);
+
+		// An occasional ear twitch, so standing still never looks frozen.
+		this.twitchCooldown -= dt;
+		if (this.twitchCooldown <= 0) {
+			this.twitchCooldown = 3 + Math.random() * 4;
+			this.twitchT = 0.0001;
+		}
+		if (this.twitchT > 0) {
+			this.twitchT += dt / 0.3;
+			if (this.twitchT >= 1) this.twitchT = 0;
+			else {
+				const k = Math.sin(this.twitchT * Math.PI) * 0.22;
+				r.leftEar.rotation.x -= k;
+				r.rightEar.rotation.x -= k * 0.6;
+			}
+		}
+
+		// Tail as a spring: it lags behind a change of speed and swings back.
+		const accel = (speed - this.lastSpeed) / Math.max(dt, 1e-4);
+		this.lastSpeed = speed;
+		this.tailVel += (-this.tailAngle * 90 - this.tailVel * 12 + accel * 0.25) * dt;
+		this.tailAngle = THREE.MathUtils.clamp(this.tailAngle + this.tailVel * dt, -0.6, 0.6);
+		r.tail.rotation.x = this.tailAngle;
+
+		// Arms return to their rest angle once a celebration is over.
+		if (this.state !== 'celebrate') {
+			r.leftArm.rotation.z = -0.28;
+			r.rightArm.rotation.z = 0.28;
+		}
+
+		// A child who has stopped touching the screen for a while gets an answer
+		// rather than a statue: she turns to the camera and waves. Seven seconds
+		// of walking silence is a long time for a four-year-old.
+		const still = this.state === 'idle' && this.grounded && speed < 0.05;
+		this.stillTime = still ? this.stillTime + dt : 0;
+		if (this.waveT > 0) {
+			this.waveT += dt / 1.4;
+			if (this.waveT >= 1) {
+				this.waveT = 0;
+			} else {
+				const k = Math.sin(this.waveT * Math.PI); // ease in and out
+				const swing = Math.sin(this.waveT * Math.PI * 6) * 0.35;
+				r.leftArm.rotation.x = -2.1 * k;
+				r.leftArm.rotation.z = -0.28 - swing * k;
+				r.rightArm.rotation.x = -0.25 * k;
+				r.head.rotation.z += 0.09 * k;
+				r.head.rotation.x -= 0.04 * k;
+				r.leftEar.rotation.x -= 0.22 * k;
+				r.rightEar.rotation.x -= 0.12 * k;
+			}
+		} else if (this.stillTime > 7) {
+			this.stillTime = 0;
+			this.waveT = 0.0001;
+		}
+
+		// Landing squash, decaying over a quarter of a second.
+		if (this.landing > 0) {
+			this.landing = Math.max(0, this.landing - dt * 4);
+			const q = this.landing;
+			r.body.scale.y *= 1 - 0.22 * q * q;
+			r.body.scale.x *= 1 + 0.11 * q * q;
+			r.body.scale.z *= 1 + 0.11 * q * q;
+			r.body.position.y -= 0.09 * q * q;
+			// The ears dip with the squash and spring back as it decays.
+			r.leftEar.rotation.x -= 0.35 * q;
+			r.rightEar.rotation.x -= 0.35 * q;
+		}
+
+		// The dust ring expands and fades from the landing spot.
+		if (this.dustT > 0) {
+			this.dustT = Math.max(0, this.dustT - dt);
+			const t = 1 - this.dustT / 0.4;
+			r.dust.scale.setScalar(0.7 + t * 1.5);
+			(r.dust.material as THREE.MeshBasicMaterial).opacity = 0.32 * (1 - t);
+			r.dust.position.y = 0.02 - this.jumpY;
+			if (this.dustT === 0) r.dust.visible = false;
+		}
+
+		// Footsteps: running kicks up a small puff on a steady beat, so speed
+		// reads from the ground as well as from the legs.
+		if (this.state === 'run' && this.grounded) {
+			this.stepCooldown -= dt;
+			if (this.stepCooldown <= 0) {
+				this.stepCooldown = 0.28;
+				this.stepT = 0.26;
+				r.footDust.visible = true;
+			}
+		} else {
+			this.stepCooldown = 0;
+		}
+		if (this.stepT > 0) {
+			this.stepT = Math.max(0, this.stepT - dt);
+			const t = 1 - this.stepT / 0.26;
+			r.footDust.scale.setScalar(0.6 + t * 1.2);
+			(r.footDust.material as THREE.MeshBasicMaterial).opacity = 0.2 * (1 - t);
+			r.footDust.position.y = 0.018 - this.jumpY;
+			if (this.stepT === 0) r.footDust.visible = false;
+		}
+
+		// Sparkles: twelve little stars that pop outward and fade during a cheer.
+		if (this.sparkT > 0) {
+			this.sparkT += dt / 0.9;
+			if (this.sparkT >= 1) {
+				this.sparkT = 0;
+				r.sparkles.visible = false;
+			} else {
+				const t = this.sparkT;
+				(r.sparkles.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t);
+				const d = this.sparkDummy;
+				for (let i = 0; i < 12; i++) {
+					const a = (i / 12) * Math.PI * 2 + i * 0.7;
+					const radius = 0.3 + t * 1.1;
+					d.position.set(
+						Math.cos(a) * radius,
+						0.45 + t * 0.9 + Math.sin(i * 1.7) * 0.12,
+						Math.sin(a) * radius
+					);
+					d.rotation.set(0, a, 0);
+					d.scale.setScalar(1 - t * 0.6);
+					d.updateMatrix();
+					r.sparkles.setMatrixAt(i, d.matrix);
+				}
+				r.sparkles.instanceMatrix.needsUpdate = true;
+			}
+		}
 	}
 
 	private updateState(speed: number, running: boolean, dt: number): void {
@@ -225,6 +432,9 @@ export class CharacterController {
 			r.head.rotation.x = Math.sin(now * 0.9) * 0.03;
 			r.leftEar.rotation.z = -0.16 + Math.sin(now * 1.7) * 0.08;
 			r.rightEar.rotation.z = 0.16 + Math.sin(now * 1.7 + 0.5) * 0.08;
+			// Ears settle upright again once the walk/landing pose is over.
+			r.leftEar.rotation.x = 0;
+			r.rightEar.rotation.x = 0;
 			r.leftArm.rotation.x = Math.sin(now * 1.6) * 0.05;
 			r.rightArm.rotation.x = Math.sin(now * 1.6 + 0.4) * 0.05;
 			r.body.position.y = 0;

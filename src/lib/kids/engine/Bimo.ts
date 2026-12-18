@@ -30,6 +30,17 @@ export interface BimoRig {
 	tail: THREE.Group;
 	leftArm: THREE.Group;
 	rightArm: THREE.Group;
+	/**
+	 * Each eye holds its pupil and highlight, so scaling it blinks.
+	 */
+	leftEye: THREE.Group;
+	rightEye: THREE.Group;
+	/** The smile; scaling it opens the mouth for a cheer. */
+	mouth: THREE.Mesh;
+	/** A puff of dust, hidden until he lands from a hop. */
+	dust: THREE.Mesh;
+	/** Ten little stars that fly out and fade when he cheers. */
+	sparkles: THREE.InstancedMesh;
 	/** Shadows him on the ground, independent of the shadow map. */
 	shadow: THREE.Mesh;
 }
@@ -75,8 +86,9 @@ export function createBimo(): { rig: BimoRig; dispose: () => void } {
 	const eyeMat = mat(C.eye, { roughness: 0.3 });
 	const shineMat = new THREE.MeshBasicMaterial({ color: C.eyeShine });
 	const noseMat = mat(C.nose, { roughness: 0.5 });
+	const mouthMat = mat(0x8a4a55);
 	const tuftMat = mat(C.tuft);
-	[fur, furLight, bellyMat, innerEar, eyeMat, shineMat, noseMat, tuftMat].forEach(trackMat);
+	[fur, furLight, bellyMat, innerEar, eyeMat, shineMat, noseMat, mouthMat, tuftMat].forEach(trackMat);
 
 	// --- Torso ------------------------------------------------------------
 	// Narrower and more upright than Bubu's egg: a squirrel sits up.
@@ -122,17 +134,32 @@ export function createBimo(): { rig: BimoRig; dispose: () => void } {
 	head.add(nose);
 	track(noseGeo);
 
+	// Mouth: a half-torus turned into a smile, the same trick as Bubu's. For a
+	// child this is most of the face, and it stays friendly on the frames where
+	// nothing else moves.
+	const mouthGeo = new THREE.TorusGeometry(0.045, 0.012, 8, 16, Math.PI);
+	const mouth = new THREE.Mesh(mouthGeo, mouthMat);
+	mouth.position.set(0, -0.105, 0.265);
+	mouth.rotation.set(-0.35, 0, Math.PI);
+	head.add(mouth);
+	track(mouthGeo);
+
 	// Eyes: large with a highlight, the same trick that makes Bubu look alive.
+	// Each eye hangs off its own group so the controller can blink.
 	const eyeGeo = new THREE.SphereGeometry(0.058, 16, 12);
 	const shineGeo = new THREE.SphereGeometry(0.018, 10, 8);
+	const eyes: THREE.Group[] = [];
 	for (const x of [-0.105, 0.105]) {
+		const eyeGroup = new THREE.Group();
+		eyeGroup.position.set(x, 0.045, 0.2);
 		const eye = new THREE.Mesh(eyeGeo, eyeMat);
-		eye.position.set(x, 0.045, 0.2);
 		eye.scale.set(0.92, 1.06, 0.8);
-		head.add(eye);
+		eyeGroup.add(eye);
 		const shine = new THREE.Mesh(shineGeo, shineMat);
-		shine.position.set(x + 0.018, 0.072, 0.238);
-		head.add(shine);
+		shine.position.set(0.018, 0.027, 0.038);
+		eyeGroup.add(shine);
+		head.add(eyeGroup);
+		eyes.push(eyeGroup);
 	}
 	track(eyeGeo);
 	track(shineGeo);
@@ -251,8 +278,57 @@ export function createBimo(): { rig: BimoRig; dispose: () => void } {
 	track(shadowGeo);
 	trackMat(shadowMat);
 
+	// --- Landing dust -----------------------------------------------------
+	// He hops in place, so a small puff on touchdown gives the hop a floor.
+	const dustGeo = new THREE.RingGeometry(0.14, 0.26, 20);
+	dustGeo.rotateX(-Math.PI / 2);
+	const dustMat = new THREE.MeshBasicMaterial({
+		color: 0xffffff,
+		transparent: true,
+		opacity: 0,
+		depthWrite: false
+	});
+	const dust = new THREE.Mesh(dustGeo, dustMat);
+	dust.position.y = 0.015;
+	dust.visible = false;
+	root.add(dust);
+	track(dustGeo);
+	trackMat(dustMat);
+
+	// --- Cheer sparkles ----------------------------------------------------
+	// Ten small stars, hidden until he cheers; the controller writes the
+	// matrices each frame, the same trick Bubu's celebration uses.
+	const sparkleGeo = new THREE.OctahedronGeometry(0.045, 0);
+	const sparkleMat = new THREE.MeshBasicMaterial({
+		color: 0xfff2a8,
+		transparent: true,
+		opacity: 0,
+		depthWrite: false
+	});
+	const sparkles = new THREE.InstancedMesh(sparkleGeo, sparkleMat, 10);
+	sparkles.frustumCulled = false;
+	sparkles.visible = false;
+	root.add(sparkles);
+	track(sparkleGeo);
+	trackMat(sparkleMat);
+
 	return {
-		rig: { root, body, head, leftEar, rightEar, tail, leftArm, rightArm, shadow },
+		rig: {
+			root,
+			body,
+			head,
+			leftEar,
+			rightEar,
+			tail,
+			leftArm,
+			rightArm,
+			leftEye: eyes[0],
+			rightEye: eyes[1],
+			mouth,
+			dust,
+			sparkles,
+			shadow
+		},
 		dispose: () => {
 			for (const d of disposables) d.dispose();
 			root.clear();
