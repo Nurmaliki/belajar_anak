@@ -228,8 +228,18 @@ await page.waitForTimeout(2600);
 
 console.log('=== UAT 10 — Bimo, pemandu ramah ===');
 await page.waitForTimeout(600);
-const b0 = await state();
-log(Number.isFinite(b0.bimoX) && b0.bimoState === 'idle', '10.1 Bimo hadir dan tenang', `${b0.bimoX},${b0.bimoZ}`);
+// He cheers at the win just before this and hops a little welcome when Bubu
+// walks up, so wait for a settled state instead of sampling one instant.
+let b0 = await state();
+for (let i = 0; i < 24 && !['idle', 'hop'].includes(b0.bimoState); i++) {
+	await page.waitForTimeout(250);
+	b0 = await state();
+}
+log(
+	Number.isFinite(b0.bimoX) && (b0.bimoState === 'idle' || b0.bimoState === 'hop'),
+	'10.1 Bimo hadir dan tenang',
+	`${b0.bimoX},${b0.bimoZ},${b0.bimoState}`
+);
 await page.evaluate(() => window.__duniaEngine.greetBimoForTest());
 await page.waitForTimeout(150);
 log((await state()).bimoState === 'hop', '10.2 tap Bimo → melompat', (await state()).bimoState);
@@ -325,7 +335,10 @@ await page.getByRole('button', { name: 'Main' }).click({ force: true });
 await page.waitForTimeout(2200);
 log(Boolean(await page.evaluate(() => window.__duniaEngine)), '14.1 game tetap start tanpa IndexedDB');
 await page.evaluate(() => window.__duniaEngine.startMissionForTest('color-merah'));
-await page.waitForTimeout(1600);
+// Answering before the mission is active would skip the save entirely.
+for (let i = 0; i < 20 && (await state()).phase !== 'MISSION_ACTIVE'; i++) {
+	await page.waitForTimeout(250);
+}
 await page.evaluate(() => window.__duniaEngine.answerForTest('Merah'));
 let warned = false;
 for (let i = 0; i < 16 && !warned; i++) {

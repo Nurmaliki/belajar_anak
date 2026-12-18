@@ -50,7 +50,9 @@ export class SceneManager {
 		renderer.toneMapping = THREE.ACESFilmicToneMapping;
 		renderer.toneMappingExposure = 1.12;
 		renderer.shadowMap.enabled = this.shadowsAllowed();
-		renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+		// r186 removed PCFSoftShadowMap (it warned and fell back to this); use the
+		// remaining PCF filter explicitly so no console warning is logged.
+		renderer.shadowMap.type = THREE.PCFShadowMap;
 
 		this.renderer = renderer;
 
@@ -102,6 +104,18 @@ export class SceneManager {
 	}
 
 	/**
+	 * Software rasterisers (SwiftShader, llvmpipe, Microsoft Basic Render) run
+	 * the bloom chain at a couple of frames per second; they get the plain
+	 * forward render instead.
+	 */
+	private isSoftwareRenderer(): boolean {
+		const gl = this.renderer.getContext();
+		const ext = gl.getExtension('WEBGL_debug_renderer_info');
+		const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+		return /swiftshader|llvmpipe|software|basic render/i.test(name);
+	}
+
+	/**
 	 * The render composer is created on the first frame, because a RenderPass
 	 * needs the camera the game builds after the scene. Only large screens get
 	 * it: on a phone the extra full-screen passes cost more frames than the
@@ -110,6 +124,7 @@ export class SceneManager {
 	private makeComposer(camera: THREE.Camera): EffectComposer | null {
 		if (typeof window === 'undefined') return null;
 		if (Math.min(window.innerWidth, window.innerHeight) < 700) return null;
+		if (this.isSoftwareRenderer()) return null;
 
 		const width = this.canvas.clientWidth || window.innerWidth;
 		const height = this.canvas.clientHeight || window.innerHeight;
