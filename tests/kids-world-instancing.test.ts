@@ -390,3 +390,48 @@ describe('WorldManager instancing', () => {
 		expect(trunks).toHaveLength(1);
 	});
 });
+describe('Kebun Warna colour marbles', () => {
+	it('places one orb per taught colour, each with a collider', () => {
+		const world = new WorldManager(new THREE.Scene());
+		const orbs: THREE.Object3D[] = [];
+		world.group.traverse((o) => {
+			if (o.userData.colorOrb) orbs.push(o);
+		});
+		expect(orbs.length).toBe(6);
+		// 46 trees + 6 orbs at minimum.
+		expect(world.colliders.length).toBeGreaterThanOrEqual(52);
+	});
+});
+
+describe('rim pines', () => {
+	it('puts a ring of pines on the horizon, as two instanced meshes', () => {
+		const world = new WorldManager(new THREE.Scene());
+		const found: string[] = [];
+		world.group.traverse((o) => {
+			if (o.name.startsWith('rim-pine-')) found.push(o.name);
+		});
+		expect(found.sort()).toEqual(['rim-pine-cone', 'rim-pine-trunk']);
+		const cone = world.group.getObjectByName('rim-pine-cone') as THREE.InstancedMesh;
+		expect(cone.count).toBe(48);
+	});
+});
+
+describe('Kebun Warna colour orb highlight', () => {
+	it('lights only the highlighted colour and clears it again', () => {
+		const world = new WorldManager(new THREE.Scene());
+		let red: THREE.Mesh | null = null;
+		world.group.traverse((o) => {
+			if (o.userData.colorOrb === 'merah') red = o as THREE.Mesh;
+		});
+		expect(red).not.toBeNull();
+		const mat = () => (red as THREE.Mesh).material as THREE.MeshStandardMaterial;
+		expect(mat().emissiveIntensity).toBe(0);
+
+		world.highlightOrbHex(0xe8453c); // merah
+		world.animate(0.4);
+		expect(mat().emissiveIntensity).toBeGreaterThan(0.1);
+
+		world.highlightOrbHex(null);
+		expect(mat().emissiveIntensity).toBe(0);
+	});
+});

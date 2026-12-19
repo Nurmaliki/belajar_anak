@@ -207,6 +207,9 @@ function buildWings(group: THREE.Group, accessory: Accessory, track: Track): voi
 		wing.scale.set(0.78, 1.25, 0.16);
 		wing.rotation.set(0.12, side * -0.55, side * 0.28);
 		wing.castShadow = true;
+		// Tagged so the character controller can flap it — the wardrobe must
+		// not know how the rig animates, and the rig must not know what is worn.
+		wing.userData.flap = side;
 		group.add(wing);
 
 		// A smaller highlight near the top, so the wing catches the eye.

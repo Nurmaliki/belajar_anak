@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CharacterController } from '../src/lib/kids/engine/CharacterController';
+import { attachAccessory } from '../src/lib/kids/engine/AccessoryRenderer';
+import { getAccessory } from '../src/lib/kids/data/accessories';
 
 /** Basis as the engine supplies it: forward -Z, right +X. */
 const BASIS = {
@@ -153,6 +155,39 @@ describe('CharacterController signs of life', () => {
 		// Settled upright (an occasional ear twitch may still be in progress,
 		// and it never exceeds 0.22 rad).
 		expect(Math.abs(c.rig.leftEar.rotation.x)).toBeLessThanOrEqual(0.23);
+		c.dispose();
+	});
+});
+
+describe('CharacterController wardrobe life', () => {
+	it('flaps the fairy wings while they are worn', () => {
+		const c = new CharacterController();
+		const attached = attachAccessory(c.rig, getAccessory('sayap-peri'));
+		expect(attached).not.toBeNull();
+
+		const wings: THREE.Object3D[] = [];
+		c.rig.body.traverse((o) => {
+			if (o.userData.flap) wings.push(o);
+		});
+		expect(wings.length).toBe(2);
+
+		const before = wings[0].rotation.y;
+		step(c, 6, { x: 0, y: 0 });
+		expect(wings[0].rotation.y).not.toBe(before);
+		// A flap, not a spin: the sweep stays close to the rest pose.
+		expect(Math.abs(wings[0].rotation.y)).toBeLessThan(1);
+
+		attached?.dispose();
+		c.dispose();
+	});
+});
+
+describe('CharacterController ground shadow', () => {
+	it('keeps a plain blob shadow in Node, where there is no canvas', () => {
+		const c = new CharacterController();
+		// `softShadowTexture()` returns null outside the browser, so the disc
+		// keeps the flat-colour fallback instead of a broken material.
+		expect((c.rig.shadow.material as THREE.MeshBasicMaterial).map).toBeNull();
 		c.dispose();
 	});
 });

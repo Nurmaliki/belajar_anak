@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softShadowTexture } from './softShadow';
 
 /**
  * Bubu — a baby bunny built from primitives.
@@ -271,7 +272,10 @@ export function createBubu(): { rig: BubuRig; dispose: () => void } {
 	// Bubu never floats.
 	const shadowGeo = new THREE.CircleGeometry(0.42, 24);
 	shadowGeo.rotateX(-Math.PI / 2);
+	// Feathered, not a flat coin: see `softShadow.ts`.
+	const shadowTex = softShadowTexture();
 	const shadowMat = new THREE.MeshBasicMaterial({
+		map: shadowTex,
 		color: 0x000000,
 		transparent: true,
 		opacity: 0.16,
@@ -282,6 +286,7 @@ export function createBubu(): { rig: BubuRig; dispose: () => void } {
 	root.add(shadow);
 	track(shadowGeo);
 	trackMat(shadowMat);
+	if (shadowTex) disposables.push(shadowTex);
 
 	return {
 		rig: {

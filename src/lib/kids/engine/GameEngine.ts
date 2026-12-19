@@ -660,6 +660,11 @@ export class GameEngine {
 		// "introduced" means introduced, even if they wander off.
 		this.onMissionStart(mission);
 
+		// A colour question is painted as a flat swatch in the panel; the matching
+		// marble in Kebun Warna lights up too, so the question exists in the world.
+		const caption = mission.prompt?.caption ?? '';
+		this.world.highlightOrbHex(caption.startsWith('#') ? parseInt(caption.slice(1), 16) : null);
+
 		const pickables = this.spawnForMission(mission);
 
 		// Walk Bubu up to the garden when the mission starts, so the apples are
@@ -1401,6 +1406,7 @@ export class GameEngine {
 		this.selectedChoice = null;
 		this.garden.reset();
 		this.interaction.clear();
+		this.world.highlightOrbHex(null);
 		this.ui.setMission(null);
 		// Allow the same area to offer a mission again.
 		//

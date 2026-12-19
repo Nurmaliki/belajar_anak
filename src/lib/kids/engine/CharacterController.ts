@@ -63,6 +63,8 @@ export class CharacterController {
 	private mouthOpen = 0;
 	private twitchCooldown = 3;
 	private twitchT = 0;
+	private wingParts: THREE.Object3D[] = [];
+	private wingScanT = 0;
 
 	/** Standing still this long earns a wave at the camera. */
 	private stillTime = 0;
@@ -281,6 +283,25 @@ export class CharacterController {
 				const k = Math.sin(this.twitchT * Math.PI) * 0.22;
 				r.leftEar.rotation.x -= k;
 				r.rightEar.rotation.x -= k * 0.6;
+			}
+		}
+
+		// Fairy wings flutter while she wears them. The wardrobe rebuilds the
+		// accessory group on every change, so the parts are re-collected twice a
+		// second instead of reaching into the wardrobe's plumbing.
+		this.wingScanT -= dt;
+		if (this.wingScanT <= 0) {
+			this.wingScanT = 0.5;
+			this.wingParts = [];
+			r.body.traverse((o) => {
+				if (o.userData.flap) this.wingParts.push(o);
+			});
+		}
+		if (this.wingParts.length > 0) {
+			const flutter = Math.sin((performance.now() / 1000) * 9) * 0.35;
+			for (const w of this.wingParts) {
+				const side = w.userData.flap as number;
+				w.rotation.y = side * (-0.55 + flutter);
 			}
 		}
 

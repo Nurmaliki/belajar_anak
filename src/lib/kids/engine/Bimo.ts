@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softShadowTexture } from './softShadow';
 
 /**
  * Bimo — a squirrel guide, built from primitives, just like Bubu.
@@ -69,7 +70,7 @@ function mat(hex: number, opts: { roughness?: number } = {}): THREE.MeshStandard
 }
 
 export function createBimo(): { rig: BimoRig; dispose: () => void } {
-	const disposables: (THREE.BufferGeometry | THREE.Material)[] = [];
+	const disposables: { dispose: () => void }[] = [];
 	const track = (g: THREE.BufferGeometry) => disposables.push(g);
 	const trackMat = (m: THREE.Material) => disposables.push(m);
 
@@ -266,7 +267,10 @@ export function createBimo(): { rig: BimoRig; dispose: () => void } {
 	// --- Ground shadow ----------------------------------------------------
 	const shadowGeo = new THREE.CircleGeometry(0.32, 20);
 	shadowGeo.rotateX(-Math.PI / 2);
+	// Feathered, not a flat coin: see `softShadow.ts`.
+	const shadowTex = softShadowTexture();
 	const shadowMat = new THREE.MeshBasicMaterial({
+		map: shadowTex,
 		color: 0x000000,
 		transparent: true,
 		opacity: 0.16,
@@ -277,6 +281,7 @@ export function createBimo(): { rig: BimoRig; dispose: () => void } {
 	root.add(shadow);
 	track(shadowGeo);
 	trackMat(shadowMat);
+	if (shadowTex) disposables.push(shadowTex);
 
 	// --- Landing dust -----------------------------------------------------
 	// He hops in place, so a small puff on touchdown gives the hop a floor.

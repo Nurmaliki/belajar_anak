@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AREAS, AREA_ORDER } from '../data/areas';
 import type { AreaId } from '../types';
+import { COLORS as COLOR_ENTRIES } from '../data/colors';
 
 /**
  * The island: terrain, sky, dressing and the five area landmarks.
@@ -152,6 +153,30 @@ function pageTexture(): THREE.CanvasTexture | null {
 }
 
 /**
+ * A soft radial glow for the sun's halo, drawn in code so the sky needs no
+ * image file. `null` outside the browser — the WorldManager is built in Node by
+ * the tests, where a missing glow is simply a sky without one.
+ */
+function glowTexture(): THREE.CanvasTexture | null {
+	if (typeof document === 'undefined') return null;
+	const size = 128;
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = size;
+	const ctx = canvas.getContext('2d');
+	if (!ctx) return null;
+	const r = size / 2;
+	const grad = ctx.createRadialGradient(r, r, 0, r, r, r);
+	grad.addColorStop(0, 'rgba(255, 246, 214, 0.95)');
+	grad.addColorStop(0.35, 'rgba(255, 240, 190, 0.35)');
+	grad.addColorStop(1, 'rgba(255, 240, 190, 0)');
+	ctx.fillStyle = grad;
+	ctx.fillRect(0, 0, size, size);
+	const tex = new THREE.CanvasTexture(canvas);
+	tex.colorSpace = THREE.SRGBColorSpace;
+	return tex;
+}
+
+/**
  * One shared clock for the wind. Every wind-blown material points at the SAME
  * uniform object, so `animate()` updates one number and the whole island moves.
  */
@@ -254,6 +279,8 @@ export class WorldManager {
 	/** Animated floating letters above the alphabet forest. */
 	private floaters: { mesh: THREE.Mesh; baseY: number; phase: number }[] = [];
 	/** Decorative clouds: one instanced mesh per lobe size, rewritten each frame. */
+	private orbByHex = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }>();
+	private litOrb: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial } | null = null;
 	private clouds: THREE.InstancedMesh[] = [];
 	private cloudSeeds: {
 		angle: number;
@@ -301,9 +328,11 @@ export class WorldManager {
 		this.buildTerrain();
 		this.buildPath();
 		this.buildTrees();
+		this.buildRimPines();
 		this.buildFlowersAndRocks();
 		this.buildGrass();
 		this.buildMushrooms();
+		this.buildColorOrbs();
 		this.buildButterflies();
 		this.buildBirds();
 		this.buildFallingLeaves();
@@ -365,12 +394,34 @@ export class WorldManager {
 		sky.frustumCulled = false;
 		this.group.add(sky);
 
-		// Sun disc, purely decorative.
+		// Sun disc, purely decorative. `fog: false` on purpose: it sits 130 m
+		// out, so the sky fog would otherwise wash it into the horizon.
 		const sunGeo = this.track(new THREE.SphereGeometry(6, 16, 12));
-		const sunMat = this.track(new THREE.MeshBasicMaterial({ color: 0xfff7d6 }));
+		const sunMat = this.track(new THREE.MeshBasicMaterial({ color: 0xfff7d6, fog: false }));
 		const sun = new THREE.Mesh(sunGeo, sunMat);
 		sun.position.set(70, 90, -60);
 		this.group.add(sun);
+
+		// A halo around it, so the sky has one warm light source instead of a
+		// white dot. A sprite always faces the camera and costs one draw call.
+		const glowTex = glowTexture();
+		if (glowTex) {
+			const glowMat = this.track(
+				new THREE.SpriteMaterial({
+					map: glowTex,
+					transparent: true,
+					opacity: 0.5,
+					depthWrite: false,
+					fog: false,
+					blending: THREE.AdditiveBlending
+				})
+			);
+			const glow = new THREE.Sprite(glowMat);
+			glow.position.copy(sun.position);
+			glow.scale.setScalar(34);
+			this.group.add(glow);
+			this.track(glowTex);
+		}
 	}
 
 	// --- clouds ------------------------------------------------------------
@@ -662,6 +713,62 @@ export class WorldManager {
 
 	// --- flowers & rocks --------------------------------------------------
 
+	/**
+	 * A ring of pines on the rim beyond the fence. The horizon there is a bare
+	 * green wall of terrain, and forty-eight silhouettes in the haze give it
+	 * depth. They are unreachable (the fence stops Bubu at 33 m) and never in the
+	 * sun's shadow box, so they cast no shadows: two instanced meshes, two draws.
+	 */
+	private buildRimPines(): void {
+		const count = 48;
+		let seed = 9001;
+		const rand = () => {
+			seed = (seed * 1664525 + 1013904223) % 4294967296;
+			return seed / 4294967296;
+		};
+
+		const trunkGeo = this.track(new THREE.CylinderGeometry(0.16, 0.24, 1.4, 6));
+		const coneGeo = this.track(new THREE.ConeGeometry(1.05, 3.0, 8));
+		const trunkMat = this.mat(COLORS.trunk);
+		const pineMat = this.mat(COLORS.leafC);
+		windify(pineMat, 0.015); // barely: they are 40 m away, movement would jitter
+
+		const trunks: THREE.Matrix4[] = [];
+		const cones: THREE.Matrix4[] = [];
+		const dummy = new THREE.Object3D();
+		for (let i = 0; i < count; i++) {
+			// Evenly spaced plus a little jitter, so the ring never looks a fence.
+			const angle = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.12;
+			const radius = 36 + rand() * 14;
+			const x = Math.cos(angle) * radius;
+			const z = Math.sin(angle) * radius;
+			const y = terrainHeight(x, z);
+			const scale = 0.9 + rand() * 0.7;
+
+			dummy.position.set(x, y + 0.7 * scale, z);
+			dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+			dummy.scale.setScalar(scale);
+			dummy.updateMatrix();
+			trunks.push(dummy.matrix.clone());
+
+			dummy.position.set(x, y + 2.9 * scale, z);
+			dummy.updateMatrix();
+			cones.push(dummy.matrix.clone());
+		}
+
+		const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, trunks.length);
+		const coneMesh = new THREE.InstancedMesh(coneGeo, pineMat, cones.length);
+		trunkMesh.name = 'rim-pine-trunk';
+		coneMesh.name = 'rim-pine-cone';
+		trunks.forEach((m, i) => trunkMesh.setMatrixAt(i, m));
+		cones.forEach((m, i) => coneMesh.setMatrixAt(i, m));
+		trunkMesh.instanceMatrix.needsUpdate = true;
+		coneMesh.instanceMatrix.needsUpdate = true;
+		trunkMesh.frustumCulled = false;
+		coneMesh.frustumCulled = false;
+		this.group.add(trunkMesh, coneMesh);
+	}
+
 	private buildFlowersAndRocks(): void {
 		let seed = 99;
 		const rand = () => {
@@ -867,6 +974,39 @@ export class WorldManager {
 	 * at. Two instanced meshes (caps and stems), so the whole colony is two draw
 	 * calls, and the cap colours vary per instance instead of per material.
 	 */
+	/**
+	 * Six glossy marbles in the colours the Kebun Warna missions teach, set in a
+	 * ring around its stage. Decorative: they give the area a palette a child can
+	 * walk up to, and each gets a collider so Bubu does not walk through it.
+	 */
+	private buildColorOrbs(): void {
+		const center = AREAS.colors.position;
+		const geo = this.track(new THREE.SphereGeometry(0.42, 20, 16));
+		const radius = 4.6;
+		COLOR_ENTRIES.forEach((entry, i) => {
+			const angle = (i / COLOR_ENTRIES.length) * Math.PI * 2 + 0.35;
+			const x = center.x + Math.cos(angle) * radius;
+			const z = center.z + Math.sin(angle) * radius;
+			const mat = this.track(
+				new THREE.MeshStandardMaterial({
+					color: new THREE.Color().setHex(entry.hex, THREE.SRGBColorSpace),
+					emissive: new THREE.Color().setHex(entry.hex, THREE.SRGBColorSpace),
+					emissiveIntensity: 0,
+					roughness: 0.35,
+					metalness: 0.05
+				})
+			);
+			const orb = new THREE.Mesh(geo, mat);
+			orb.position.set(x, terrainHeight(x, z) + 0.42, z);
+			orb.castShadow = true;
+			orb.receiveShadow = true;
+			orb.userData.colorOrb = entry.id;
+			this.group.add(orb);
+			this.orbByHex.set(entry.hex, { mesh: orb, mat });
+			this.colliders.push({ x, z, radius: 0.55 });
+		});
+	}
+
 	private buildMushrooms(): void {
 		const count = 26;
 		const capGeo = this.track(new THREE.SphereGeometry(0.16, 12, 8));
@@ -1198,6 +1338,21 @@ export class WorldManager {
 		mesh.instanceMatrix.needsUpdate = true;
 	}
 
+	/**
+	 * Light up the marble of a colour, or none. A colour mission paints its
+	 * question as a flat swatch in the panel; this is the same answer in the
+	 * world the child is standing in, so the question points at something real.
+	 */
+	highlightOrbHex(hex: number | null): void {
+		if (this.litOrb) {
+			this.litOrb.mat.emissiveIntensity = 0;
+			this.litOrb.mesh.scale.setScalar(1);
+			this.litOrb = null;
+		}
+		if (hex === null) return;
+		this.litOrb = this.orbByHex.get(hex) ?? null;
+	}
+
 	private buildLandmarks(): void {
 		const bannerDepth = this.track(windDepth(0.16, 'flag'));
 		for (const id of AREA_ORDER) {
@@ -1509,6 +1664,11 @@ export class WorldManager {
 
 	animate(time: number): void {
 		windTime.value = time;
+		if (this.litOrb) {
+			const pulse = Math.sin(time * 4);
+			this.litOrb.mat.emissiveIntensity = 0.45 + pulse * 0.25;
+			this.litOrb.mesh.scale.setScalar(1 + pulse * 0.04);
+		}
 		for (const f of this.floaters) {
 			f.mesh.position.y = f.baseY + Math.sin(time * 1.4 + f.phase) * 0.18;
 			f.mesh.rotation.y = Math.sin(time * 0.7 + f.phase) * 0.3;
@@ -1556,5 +1716,7 @@ export class WorldManager {
 		this.landmarks.clear();
 		this.floaters = [];
 		this.sculptureParts = [];
+		this.orbByHex.clear();
+		this.litOrb = null;
 	}
 }
