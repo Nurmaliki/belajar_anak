@@ -204,14 +204,22 @@ than claiming more.
   accessory anchors. `AssetManager` can load it, but the engine currently only
   probes for the file and keeps the procedural rig; the fallback is complete.
 - ✅ Narration is now bundled real audio: every line the game speaks is
-  pre-rendered as an MP3 with Microsoft's neural Indonesian voice
-  (`id-ID-GadisNeural`) into `static/audio/`, listed in
-  `static/audio/manifest.json`. The pipeline is `scripts/narration-corpus.mjs`
-  (derives every spoken line from the data modules, so it cannot drift) and
-  `scripts/generate-voice.mjs` (renders via `edge-tts`, no API key). At runtime
-  `AudioManager` plays the bundled file and falls back to `speechSynthesis` for
-  any line without one. A licensed studio recording could still replace the
-  neural voice later by re-running the generator.
+  pre-rendered as an MP3 with ElevenLabs Indonesian voices into `static/audio/`,
+  listed in `static/audio/manifest.json`. **Irma** ("Calm Indonesian Teacher")
+  narrates as Bubu, **Bima** ("Warm Indonesian Storyteller") speaks Bimo's one
+  greeting; animal cries are pitched locally with `ffmpeg`, because the API has
+  no pitch control. The pipeline is `scripts/narration-corpus.mjs` (derives
+  every spoken line from the data modules, so it cannot drift) and
+  `scripts/generate-voice.mjs` (`npm run voice`, needs `ELEVENLABS_API_KEY` —
+  see `.env.example`). At runtime `AudioManager` plays the bundled file and
+  falls back to `speechSynthesis` for any line without one.
+- ✅ The 3D scene was lifted well past "flat shapes on green": image-based
+  lighting from an environment baked in code, soft shadow maps, per-area
+  colour patches, instanced trees/path/fence/flowers/grass (one draw call
+  each), wind that moves blades and banners from one shared uniform, and
+  character life (blink, glance, mouth, ear twitch, tail spring, landing dust,
+  wing flutter). All of it is procedural: no model, texture or HDR file is
+  required for any of it.
 - ✅ Playwright end-to-end suite (`scripts/kids-smoke.mjs`).
 - ✅ Orientation hint on portrait phones (a dismissible nudge, never a blocker).
 - ✅ Vercel deployment notes (`docs/DEPLOY.md`), verified against a production
