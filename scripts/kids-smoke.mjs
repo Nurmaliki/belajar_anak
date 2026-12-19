@@ -1,4 +1,7 @@
+import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
+
+mkdirSync('uat-artifacts', { recursive: true });
 
 /**
  * End-to-end test for Dunia Pintar 3D.
@@ -25,6 +28,13 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 const page = await context.newPage();
+const shots = [];
+async function shot(name) {
+	const buf = await page.screenshot({ path: 'uat-artifacts/' + name + '.png' });
+	log(buf.length > 20000, 'screenshot ' + name + ' ada isinya', buf.length + ' bytes');
+	shots.push(buf);
+	return buf;
+}
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 
@@ -55,7 +65,7 @@ const gl = await page.evaluate(() => {
 	return g ? g.getParameter(g.VERSION) : null;
 });
 log(!!gl, 'WebGL context', gl ?? 'none');
-log((await page.screenshot()).length > 20000, 'main menu renders');
+log((await shot('01-main-menu')).length > 20000, 'main menu renders');
 
 // The menu offers all five areas now that each has missions.
 // Read the expected count from the app rather than hard-coding 5: the island
@@ -73,6 +83,7 @@ log(s0.apples === 3, 'three apples spawned', `apples=${s0.apples}`);
 log(s0.phase === 'MISSION_ACTIVE' || s0.phase === 'MISSION_INTRO', 'mission started', s0.phase);
 log(s0.mission === 'count-apples-3', 'Main starts the first counting mission', s0.mission);
 log((await page.locator('.mission').count()) === 1, 'mission panel visible');
+await shot('03-mission');
 log((await page.locator('.answer').count()) === 0, 'answer buttons hidden until all collected');
 
 // --- movement -----------------------------------------------------------
@@ -90,6 +101,7 @@ for (let i = 0; i < 12 && moved < 1.5; i++) {
 await page.keyboard.up('KeyW');
 await page.waitForTimeout(300);
 log(moved > 0.5, 'Bubu walks with W', `${moved.toFixed(2)} units`);
+await shot('02-world');
 
 // --- counting (via the engine's own tap path) ---------------------------
 await page.evaluate(() => {
@@ -809,7 +821,9 @@ log((await page.locator('.rotate-hint').count()) === 0, 'landscape hides the rot
 
 log(errors.length === 0, 'no page errors', errors.slice(0, 2).join(' | '));
 
-await page.screenshot({ path: '/tmp/kids-final.png' });
+await shot('04-final');
+const unique = new Set(shots.map((b) => b.toString('base64'))).size;
+log(unique >= 3, 'four screenshots are visually distinct', `${unique} unique of ${shots.length}`);
 await browser.close();
 
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILED`);
