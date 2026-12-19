@@ -20,9 +20,11 @@ src/routes/+page.svelte               route shell (the game is the root page)
 | File | Responsibility |
 | --- | --- |
 | `GameEngine.ts` | renderer, loop, resize, dispose, orchestrates the managers |
-| `SceneManager.ts` | renderer/scene/camera ownership, graphics preset, WebGL failure |
+| `SceneManager.ts` | renderer/scene/camera ownership, graphics preset, WebGL failure, image-based lighting and the bloom composer |
 | `CameraManager.ts` | third-person follow camera, yaw/pitch, collision |
-| `LightingManager.ts` | hemisphere + sun + ambient, soft shadows |
+| `LightingManager.ts` | hemisphere + sun + ambient, shadow maps |
+| `softShadow.ts` | feathered contact-shadow texture drawn in code; `null` outside the browser so the rigs still build in Node |
+| `GameLoop.ts` | frame loop with a clamped delta and an FPS counter |
 | `AssetManager.ts` | load-once GLTF cache; an absent optional model is not re-requested per session |
 | `CharacterController.ts` | Bubu movement, jump, facing, procedural animation state |
 | `Bubu.ts` | procedural bunny rig (primitives) with named bone groups |
@@ -31,7 +33,8 @@ src/routes/+page.svelte               route shell (the game is the root page)
 | `AccessoryRenderer.ts` | builds one accessory from primitives and parents it to the right rig group; `dispose()` leaves nothing behind |
 | `InputManager.ts` | keyboard + pointer, unified axes, edge-triggered actions |
 | `InteractionManager.ts` | raycasting, hover/select, hit-testing large targets |
-| `WorldManager.ts` | terrain, props, six areas, apple trees, colliders |
+| `WorldManager.ts` | terrain, props, six areas, colliders, instanced pines/path/fence/flowers/grass, colour orbs, clouds |
+| `AppleGarden.ts` | the counting missions' apples: bob, pop on collect. Collection is visual only — `CountSession` decides what counts |
 | `AudioManager.ts` | bundled MP3 narration (native Indonesian voice) + speechSynthesis fallback + SFX + music; no overlapping narration |
 
 ### `src/lib/kids/game/` — rules, no Three.js imports
@@ -150,8 +153,15 @@ GAME_EXIT reachable from any live state.
 ## Performance
 
 - Adaptive pixel ratio (`min(devicePixelRatio, 2)`, 1.5 on small screens).
-- Shadows only from one directional light, and only at medium+ graphics.
-- No post-processing.
+- Shadows only from one directional light, at medium+ graphics, using `PCFShadowMap`.
+  Where shadow maps are off (small phones, software renderers) a character keeps
+  a drawn blob shadow instead of floating.
+- Image-based lighting from `RoomEnvironment` — shipped inside `three`, so no HDR
+  file is downloaded — baked once into a PMREM cube (`environmentIntensity` 0.45)
+  and disposed on teardown.
+- One post-processing pass: `UnrealBloomPass` through `EffectComposer`. Software
+  renderers skip the composer and draw straight to the canvas.
+- Instanced props (pines, path, fences, flowers, grass): one draw call per family.
 - Per-frame allocations avoided: reused `Vector3`/`Vector2` scratch objects.
 - Everything registered for disposal: geometries, materials, textures, listeners,
   the RAF handle, the audio context, the speech utterance.
