@@ -54,6 +54,19 @@ npm run verify         # check + test + build
 End-to-end: start a dev server on port 5175, then `node scripts/kids-smoke.mjs`.
 Set `KIDS_URL` to point at a different host.
 
+## Team
+
+The multi-agent team protocol lives in `docs/TEAM.md`; the machine config in
+`.team.json`. Start the Herdr team with `./scripts/start-kids-team.sh`
+(`--check` validates prerequisites). Roles: `dunia-team-lead` (edit owner),
+`-plan` (read-only), `-coder`, `-verify` (read-only), `-review` (read-only).
+
+Inside OpenCode, `/orchestrate` runs the same chain without Herdr:
+`kids-planner` → `kids-coder` → `kids-tester` → `kids-reviewer`.
+
+Both paths end the same way: every suite exit 0 **and** review `APPROVED`,
+then report real output. Never commit, push, or merge without asking.
+
 ## Definition of done for a change
 
 - `npm run check` — 0 errors, 0 warnings
