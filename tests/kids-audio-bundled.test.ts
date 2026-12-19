@@ -98,6 +98,10 @@ describe('bundled narration', () => {
 			'sepuluh',
 			'BA',
 			'JU',
+			// built from a syllable by the engine — these used to fall back
+			'Coba lagi, ya!',
+			'MA belum pas di sini',
+			'MA. Coba yang ini.',
 			'Topi Merah! Bagus sekali!',
 			'Meong'
 		];

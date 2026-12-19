@@ -49,6 +49,7 @@ export async function buildCorpus(loadModule) {
 		['wrong-left-over', 'Belum tepat. Yuk, hitung apel yang tersisa!'],
 		['wrong-fewest', 'Belum tepat. Yuk, cari yang paling sedikit dulu!'],
 		['wrong-assemble', 'Belum tepat. Yuk, coba lagi!'],
+		['blend-try-again', 'Coba lagi, ya!'],
 		['how-many-apples', 'Sekarang, ada berapa apel?'],
 		['celebrate', 'Wah, hebat sekali! Kamu berhasil!'],
 		['explore', 'Ayo berjalan dan cari tempat belajar!'],
@@ -176,6 +177,33 @@ export async function buildCorpus(loadModule) {
 			text: syl.toLowerCase(),
 			rate: 0.9,
 			category: 'syllable'
+		});
+	}
+
+	// --- Feedback the engine builds from a syllable -------------------------
+	// `placeHint(false, "MA")` -> "MA belum pas di sini". Spoken from the
+	// engine, so a missing entry here drops Kota Membaca to the device voice
+	// mid-lesson. Lowercase for the same reason as the syllables above.
+	for (const syl of syllables.SYLLABLES) {
+		entries.push({
+			key: `place-wrong-${syl.toLowerCase()}`,
+			text: `${syl.toLowerCase()} belum pas di sini`,
+			rate: 0.92,
+			category: 'syllable/hint'
+		});
+	}
+
+	// --- Blend reveal "ma. Coba yang ini." (after four wrong taps) ----------
+	// Derived from the blend missions themselves, so adding a blend cannot
+	// forget its reveal line.
+	for (const mission of Object.values(missions.MISSIONS)) {
+		if (mission.kind !== 'blend-letters' || !mission.targetAnswer) continue;
+		const blend = String(mission.targetAnswer).toLowerCase();
+		entries.push({
+			key: `blend-reveal-${blend}`,
+			text: `${blend}. Coba yang ini.`,
+			rate: 0.92,
+			category: 'blend'
 		});
 	}
 
