@@ -148,11 +148,15 @@ export async function buildCorpus(loadModule) {
 		});
 	}
 
-	// --- Word assembly "BA JU, BAJU!" (spoken after the word is built) ------
+	// --- Word assembly "ba ju, baju!" (spoken after the word is built) ------
 	for (const w of syllables.SYLLABLE_WORDS) {
 		entries.push({
 			key: `word-${w.word.toLowerCase()}`,
-			text: w.spoken,
+			// Lowercased for the synthesiser: a token like "BA" is read out as the
+			// letters "be a", while "ba" is the syllable a child is learning.
+			// The manifest is keyed on the normalised (lowercased) text, so this
+			// changes what is spoken, never where it is looked up.
+			text: w.spoken.toLowerCase(),
 			rate: 0.9,
 			category: 'word'
 		});
@@ -162,10 +166,14 @@ export async function buildCorpus(loadModule) {
 	// The engine speaks `value` (e.g. "BA", "JU") each time a block lands.
 	// Bundle every syllable the activity can offer, so that word is a native
 	// female voice rather than the device fallback.
+	//
+	// `text` is lowercase on purpose: ElevenLabs reads an all-caps "BA" as the
+	// letters "be a". "ba" is the syllable (same reason `alphabet.ts` writes
+	// letter sounds as "be", "ce").
 	for (const syl of syllables.SYLLABLES) {
 		entries.push({
 			key: `syllable-${syl.toLowerCase()}`,
-			text: syl,
+			text: syl.toLowerCase(),
 			rate: 0.9,
 			category: 'syllable'
 		});

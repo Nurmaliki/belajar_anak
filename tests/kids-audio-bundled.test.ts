@@ -105,4 +105,13 @@ describe('bundled narration', () => {
 			expect(manifest[normalise(t)]).toBeDefined();
 		}
 	});
+
+	it('speaks syllables as syllables, not as spelled-out letters', () => {
+		// All-caps "BA" is read "be a" by the synthesiser; "ba" is the syllable.
+		const syllableLines = corpus.filter((e) => /^(syllable|word)-/.test(e.key));
+		expect(syllableLines.length).toBeGreaterThan(0);
+		for (const line of syllableLines) {
+			expect(line.text, line.key).toBe(line.text.toLowerCase());
+		}
+	});
 });
