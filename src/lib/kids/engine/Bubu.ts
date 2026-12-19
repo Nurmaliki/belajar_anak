@@ -72,7 +72,7 @@ function mat(hex: number, opts: { roughness?: number; emissive?: number } = {}):
 }
 
 export function createBubu(): { rig: BubuRig; dispose: () => void } {
-	const disposables: { dispose: () => void }[] = [];
+	const disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
 	const track = (g: THREE.BufferGeometry) => disposables.push(g);
 	const trackMat = (m: THREE.Material) => disposables.push(m);
 

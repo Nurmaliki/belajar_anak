@@ -279,8 +279,6 @@ export class WorldManager {
 	/** Animated floating letters above the alphabet forest. */
 	private floaters: { mesh: THREE.Mesh; baseY: number; phase: number }[] = [];
 	/** Decorative clouds: one instanced mesh per lobe size, rewritten each frame. */
-	private orbByHex = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }>();
-	private litOrb: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial } | null = null;
 	private clouds: THREE.InstancedMesh[] = [];
 	private cloudSeeds: {
 		angle: number;
@@ -289,6 +287,8 @@ export class WorldManager {
 		scale: number;
 		speed: number;
 	}[] = [];
+	private orbByHex = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }>();
+	private litOrb: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial } | null = null;
 	private cloudDummy = new THREE.Object3D();
 	/** Butterflies: one instanced mesh whose matrices are rewritten each frame. */
 	private butterflies: THREE.InstancedMesh | null = null;
@@ -970,11 +970,6 @@ export class WorldManager {
 	}
 
 	/**
-	 * Mushrooms tucked under the trees: the kind of small thing a child points
-	 * at. Two instanced meshes (caps and stems), so the whole colony is two draw
-	 * calls, and the cap colours vary per instance instead of per material.
-	 */
-	/**
 	 * Six glossy marbles in the colours the Kebun Warna missions teach, set in a
 	 * ring around its stage. Decorative: they give the area a palette a child can
 	 * walk up to, and each gets a collider so Bubu does not walk through it.
@@ -1007,6 +1002,11 @@ export class WorldManager {
 		});
 	}
 
+	/**
+	 * Mushrooms tucked under the trees: the kind of small thing a child points
+	 * at. Two instanced meshes (caps and stems), so the whole colony is two draw
+	 * calls, and the cap colours vary per instance instead of per material.
+	 */
 	private buildMushrooms(): void {
 		const count = 26;
 		const capGeo = this.track(new THREE.SphereGeometry(0.16, 12, 8));

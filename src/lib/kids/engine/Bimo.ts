@@ -70,7 +70,7 @@ function mat(hex: number, opts: { roughness?: number } = {}): THREE.MeshStandard
 }
 
 export function createBimo(): { rig: BimoRig; dispose: () => void } {
-	const disposables: { dispose: () => void }[] = [];
+	const disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
 	const track = (g: THREE.BufferGeometry) => disposables.push(g);
 	const trackMat = (m: THREE.Material) => disposables.push(m);
 

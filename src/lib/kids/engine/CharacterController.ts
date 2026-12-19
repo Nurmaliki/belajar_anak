@@ -300,8 +300,8 @@ export class CharacterController {
 		if (this.wingParts.length > 0) {
 			const flutter = Math.sin((performance.now() / 1000) * 9) * 0.35;
 			for (const w of this.wingParts) {
-				const side = w.userData.flap as number;
-				w.rotation.y = side * (-0.55 + flutter);
+				const { side, restY } = w.userData.flap as { side: number; restY: number };
+				w.rotation.y = restY + side * flutter;
 			}
 		}
 
